@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>D&D Main Stage</title>
+  <!-- Google Meet Add-ons SDK -->
+  <script src="https://www.gstatic.com/meetjs/addons/1.1.0/meet.addons.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body, html {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #111;
+      font-family: system-ui, sans-serif;
+    }
+    #toolbar {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      z-index: 100;
+      background: rgba(20, 20, 25, 0.85);
+      padding: 8px 12px;
+      border-radius: 8px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      color: #fff;
+      font-size: 13px;
+    }
+    #toolbar button {
+      background: #3a86ff;
+      color: white;
+      border: none;
+      padding: 5px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    #map-container {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      /* Swap this URL for any hosted battlemap image! */
+      background-image: url('https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1600&q=80');
+      background-size: cover;
+      background-position: center;
+    }
+    /* Optional subtle grid overlay */
+    #grid-overlay {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(255,255,255,0.18) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255,255,255,0.18) 1px, transparent 1px);
+      background-size: 60px 60px;
+      pointer-events: none;
+    }
+    .token {
+      position: absolute;
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      font-size: 11px;
+      color: #fff;
+      border: 3px solid #fff;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.6);
+      cursor: grab;
+      transform: translate(-50%, -50%);
+      text-align: center;
+    }
+    .token:active { cursor: grabbing; z-index: 50; }
+  </style>
+</head>
+<body>
+  <div id="toolbar">
+    <span>Drag tokens to move</span>
+    <button id="add-npc-btn">+ Add NPC</button>
+    <button id="reset-btn">Reset Tokens</button>
+  </div>
+
+  <div id="map-container">
+    <div id="grid-overlay"></div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, onValue, set, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const CLOUD_PROJECT_NUMBER = '455981815307';
+
+// Replace with your Firebase project config
+    const firebaseConfig = {
+      apiKey: "AIzaSyCOA34_KxS6zdBas_qnknUneCNPX2ZHUzg",
+      authDomain: "vtt--meet.firebaseapp.com",
+      databaseURL: "https://vtt--meet-default-rtdb.firebaseio.com",
+      projectId: "vtt--meet",
+      storageBucket: "vtt--meet.firebasestorage.app",
+      messagingSenderId: "455981815307",
+      appId: "1:455981815307:web:6d8f2b852236cf1957990e",
+      measurementId: "G-DQV102TJ7P"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+    const tokensRef = ref(db, 'tokens');
+    const mapContainer = document.getElementById('map-container');
+
+    // Initialize Google Meet Main Stage session
+    async function initMainStage() {
+      const session = await window.meet.addon.createAddonSession({
+        cloudProjectNumber: CLOUD_PROJECT_NUMBER
+      });
+      await session.createMainStageClient();
+    }
+    window.addEventListener('load', initMainStage);
+
+    // Default starter tokens
+    const defaultTokens = {
+      p1: { name: 'Fighter', x: 180, y: 180, color: '#2b9348' },
+      p2: { name: 'Wizard',  x: 180, y: 260, color: '#3a86ff' },
+      p3: { name: 'Rogue',   x: 260, y: 220, color: '#8338ec' },
+      n1: { name: 'Goblin',  x: 540, y: 220, color: '#d90429' }
+    };
+
+    document.getElementById('reset-btn').addEventListener('click', () => {
+      set(tokensRef, defaultTokens);
+    });
+
+    document.getElementById('add-npc-btn').addEventListener('click', () => {
+      const id = 'npc_' + Date.now();
+      const label = prompt('NPC Name:', 'Orc') || 'NPC';
+      update(ref(db, `tokens/${id}`), {
+        name: label.slice(0, 8),
+        x: 400,
+        y: 250,
+        color: '#d90429'
+      });
+    });
+
+    // Listen for live token updates from Firebase
+    onValue(tokensRef, (snapshot) => {
+      const data = snapshot.val();
+      if (!data) {
+        set(tokensRef, defaultTokens);
+        return;
+      }
+      renderTokens(data);
+    });
+
+    function renderTokens(tokensData) {
+      // Remove tokens no longer in DB
+      document.querySelectorAll('.token').forEach(el => {
+        if (!tokensData[el.dataset.id]) el.remove();
+      });
+
+      Object.entries(tokensData).forEach(([id, t]) => {
+        let el = document.querySelector(`.token[data-id="${id}"]`);
+        if (!el) {
+          el = document.createElement('div');
+          el.className = 'token';
+          el.dataset.id = id;
+          mapContainer.appendChild(el);
+          makeDraggable(el, id);
+        }
+        el.textContent = t.name;
+        el.style.backgroundColor = t.color;
+        if (!el.classList.contains('dragging')) {
+          el.style.left = `${t.x}px`;
+          el.style.top = `${t.y}px`;
+        }
+      });
+    }
+
+    function makeDraggable(el, id) {
+      el.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        el.classList.add('dragging');
+        el.setPointerCapture(e.pointerId);
+
+        const onMove = (moveEvent) => {
+          const rect = mapContainer.getBoundingClientRect();
+          const x = Math.round(moveEvent.clientX - rect.left);
+          const y = Math.round(moveEvent.clientY - rect.top);
+          el.style.left = `${x}px`;
+          el.style.top = `${y}px`;
+          // Sync live position to Firebase
+          update(ref(db, `tokens/${id}`), { x, y });
+        };
+
+        const onUp = (upEvent) => {
+          el.classList.remove('dragging');
+          el.releasePointerCapture(upEvent.pointerId);
+          el.removeEventListener('pointermove', onMove);
+          el.removeEventListener('pointerup', onUp);
+        };
+
+        el.addEventListener('pointermove', onMove);
+        el.addEventListener('pointerup', onUp);
+      });
+    }
+  </script>
+</body>
+</html>

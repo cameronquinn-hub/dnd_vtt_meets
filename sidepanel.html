@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>D&D Battlemap Control</title>
+  <!-- Google Meet Add-ons SDK -->
+  <script src="https://www.gstatic.com/meetjs/addons/1.1.0/meet.addons.js"></script>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #1e1e24;
+      color: #fff;
+      padding: 16px;
+      text-align: center;
+    }
+    button {
+      background: #d93829;
+      color: white;
+      border: none;
+      padding: 12px 18px;
+      font-size: 15px;
+      border-radius: 6px;
+      cursor: pointer;
+      width: 100%;
+      margin-top: 12px;
+    }
+    button:hover { background: #b82b1e; }
+  </style>
+</head>
+<body>
+  <h3>D&amp;D Battlemap</h3>
+  <p style="font-size: 13px; color: #aaa;">Launch the shared map on the main stage for all players in the call.</p>
+  <button id="launch-btn">Launch Battlemap</button>
+
+  <script>
+    const CLOUD_PROJECT_NUMBER = '455981815307';
+    const MAIN_STAGE_URL = 'https://YOUR_HOSTED_URL/mainstage.html';
+
+    let sidePanelClient = null;
+
+    async function initSidePanel() {
+      // Tell Meet the side panel is loaded and ready
+      const session = await window.meet.addon.createAddonSession({
+        cloudProjectNumber: CLOUD_PROJECT_NUMBER
+      });
+      sidePanelClient = await session.createSidePanelClient();
+    }
+
+    document.getElementById('launch-btn').addEventListener('click', async () => {
+      if (!sidePanelClient) return;
+      await sidePanelClient.startActivity({
+        mainStageUrl: MAIN_STAGE_URL
+      });
+    });
+
+    window.addEventListener('load', initSidePanel);
+  </script>
+</body>
+</html>

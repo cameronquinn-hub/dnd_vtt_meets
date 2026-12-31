@@ -42,6 +42,8 @@
     #grid-toggle-btn { background: #6c757d !important; }
     #clear-npcs-btn { background: #d90429 !important; }
     #reset-btn { background: #495057 !important; }
+    #roll-d20-btn { background: #7209b7 !important; }
+    #roll-d100-btn { background: #f77f00 !important; }
 
     #map-select {
       background: #2b2d42;
@@ -157,6 +159,77 @@
       padding: 0;
     }
     .delete-btn:hover { background: #d90429; }
+
+    /* --- FLOATING DICE OVERLAY --- */
+    #dice-overlay {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0);
+      z-index: 500;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.25s;
+      opacity: 0;
+    }
+    #dice-overlay.show {
+      transform: translate(-50%, -50%) scale(1);
+      opacity: 1;
+    }
+    #dice-shape {
+      width: 110px;
+      height: 110px;
+      background: linear-gradient(145deg, #2b2d42, #1a1b26);
+      border: 4px solid #fff;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.75);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 42px;
+      font-weight: 900;
+      color: #fff;
+      border-radius: 18px;
+      transform: rotate(0deg);
+    }
+    #dice-shape.d20 {
+      clip-path: polygon(50% 0%, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%);
+      border-radius: 0;
+      border: none;
+      background: linear-gradient(145deg, #7209b7, #3a0ca3);
+    }
+    #dice-shape.d100 {
+      border-radius: 50%;
+      background: linear-gradient(145deg, #f77f00, #d62828);
+    }
+    #dice-shape.rolling {
+      animation: diceSpin 0.14s linear infinite;
+    }
+    #dice-shape.nat20 {
+      background: linear-gradient(145deg, #ffd166, #fb8500);
+      color: #111;
+      filter: drop-shadow(0 0 18px #ffd166);
+    }
+    #dice-shape.nat1 {
+      background: linear-gradient(145deg, #d90429, #6a040f);
+      filter: drop-shadow(0 0 18px #d90429);
+    }
+    #dice-meta {
+      background: rgba(15, 15, 20, 0.9);
+      color: #fff;
+      padding: 5px 14px;
+      border-radius: 20px;
+      font-size: 14px;
+      font-weight: 600;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    @keyframes diceSpin {
+      0%   { transform: rotate(0deg) scale(1.05); }
+      50%  { transform: rotate(180deg) scale(0.95); }
+      100% { transform: rotate(360deg) scale(1.05); }
+    }
   </style>
 </head>
 <body>
@@ -182,11 +255,18 @@
     <button id="add-npc-btn">+ Add NPC</button>
     <button id="clear-npcs-btn">Clear NPCs</button>
     <button id="reset-btn">Reset Party</button>
+    <button id="roll-d20-btn">Roll d20</button>
+    <button id="roll-d100-btn">Roll d100</button>
     <span id="status">Loading...</span>
   </div>
 
   <div id="map-container">
     <div id="grid-overlay" class="hex"></div>
+  </div>
+
+  <div id="dice-overlay">
+    <div id="dice-shape" class="d20">20</div>
+    <div id="dice-meta">Roll result</div>
   </div>
 
   <script type="module">
@@ -211,7 +291,7 @@
     };
 
     let currentTokensData = { ...defaultTokens };
-    let db = null, tokensRef = null, mapRef = null, gridRef = null, gridSizeRef = null;
+    let db = null, tokensRef = null, mapRef = null, gridRef = null, gridSizeRef = null, diceRef = null;
 
     // Render tokens immediately so the screen is never blank
     renderTokens(currentTokensData);
@@ -234,6 +314,7 @@
       mapRef = ref(db, 'currentMap');
       gridRef = ref(db, 'gridMode');
       gridSizeRef = ref(db, 'gridSize');
+      diceRef = ref(db, 'lastRoll');
       statusEl.textContent = 'Synced';
       statusEl.style.color = '#7ae582';
     } catch (err) {
@@ -508,6 +589,83 @@
         el.addEventListener('pointerup', onUp);
       });
     }
+
+    // --- SYNCED VISUAL DICE ROLLER (d20 & d100) ---
+    const diceOverlay = document.getElementById('dice-overlay');
+    const diceShape = document.getElementById('dice-shape');
+    const diceMeta = document.getElementById('dice-meta');
+    let hideDiceTimer = null;
+    let rollInterval = null;
+    let lastSeenRollId = null;
+
+    function playDiceAnimation(rollData) {
+      const { sides, result, roller } = rollData;
+      clearInterval(rollInterval);
+      clearTimeout(hideDiceTimer);
+
+      diceShape.className = `d${sides} rolling`;
+      diceMeta.textContent = `${roller} rolling d${sides}...`;
+      diceOverlay.classList.add('show');
+
+      rollInterval = setInterval(() => {
+        diceShape.textContent = Math.floor(Math.random() * sides) + 1;
+      }, 60);
+
+      setTimeout(() => {
+        clearInterval(rollInterval);
+        diceShape.classList.remove('rolling');
+        diceShape.textContent = result;
+
+        if (sides === 20 && result === 20) {
+          diceShape.classList.add('nat20');
+          diceMeta.textContent = `${roller} rolled a NAT 20!`;
+        } else if (sides === 20 && result === 1) {
+          diceShape.classList.add('nat1');
+          diceMeta.textContent = `${roller} rolled a NAT 1!`;
+        } else {
+          diceMeta.textContent = `${roller} rolled ${result} (d${sides})`;
+        }
+
+        hideDiceTimer = setTimeout(() => {
+          diceOverlay.classList.remove('show');
+        }, 3500);
+      }, 850);
+    }
+
+    function triggerRoll(sides) {
+      const result = Math.floor(Math.random() * sides) + 1;
+      const roller = localStorage.getItem('vttPlayerName') || 'DM / Player';
+      const rollData = {
+        id: Date.now(),
+        sides,
+        result,
+        roller
+      };
+
+      if (diceRef) {
+        set(diceRef, rollData);
+      } else {
+        playDiceAnimation(rollData);
+      }
+    }
+
+    if (diceRef) {
+      onValue(diceRef, (snapshot) => {
+        const data = snapshot.val();
+        if (!data || !data.id) return;
+        if (lastSeenRollId === null) {
+          lastSeenRollId = data.id;
+          return;
+        }
+        if (data.id !== lastSeenRollId) {
+          lastSeenRollId = data.id;
+          playDiceAnimation(data);
+        }
+      });
+    }
+
+    document.getElementById('roll-d20-btn').addEventListener('click', () => triggerRoll(20));
+    document.getElementById('roll-d100-btn').addEventListener('click', () => triggerRoll(100));
   </script>
 </body>
 </html>

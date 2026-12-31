@@ -26,6 +26,7 @@
       color: #fff;
       font-size: 13px;
       border: 1px solid rgba(255, 255, 255, 0.15);
+      flex-wrap: wrap;
     }
     #toolbar button {
       background: #3a86ff;
@@ -40,11 +41,21 @@
     #clear-npcs-btn { background: #d90429 !important; }
     #reset-btn { background: #495057 !important; }
 
+    #map-select {
+      background: #2b2d42;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 5px 8px;
+      border-radius: 4px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
     #map-container {
       position: relative;
       width: 100%;
       height: 100%;
-      /* Swap this URL for any hosted battlemap image! */
+      /* Default fallback image until a map is selected */
       background-image: url('https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1600&q=80');
       background-size: cover;
       background-position: center;
@@ -109,7 +120,15 @@
 </head>
 <body>
   <div id="toolbar">
-    <span>Drag tokens to move</span>
+    <span>Map:</span>
+    <select id="map-select">
+      <option value="https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1600&q=80">Default Castle</option>
+      <!-- Add your uploaded GitHub map filenames below! Example: -->
+      <option value="tavern.jpg">Tavern</option>
+      <option value="forest.jpg">Forest Ambush</option>
+      <option value="dungeon.png">Dungeon</option>
+    </select>
+
     <button id="add-npc-btn">+ Add NPC</button>
     <button id="clear-npcs-btn">Clear NPCs</button>
     <button id="reset-btn">Reset Party</button>
@@ -137,9 +156,25 @@
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
     const tokensRef = ref(db, 'tokens');
+    const mapRef = ref(db, 'currentMap');
     const mapContainer = document.getElementById('map-container');
+    const mapSelect = document.getElementById('map-select');
 
-    // 5 permanent, undeletable tokens — customize names & colors here!
+    // --- MAP SWITCHER SYNC ---
+    onValue(mapRef, (snapshot) => {
+      const filename = snapshot.val();
+      if (filename) {
+        mapContainer.style.backgroundImage = `url('${filename}')`;
+        mapSelect.value = filename;
+      }
+    });
+
+    mapSelect.addEventListener('change', (e) => {
+      set(mapRef, e.target.value);
+    });
+
+    // --- 5 PERMANENT, UNDELETABLE TOKENS ---
+    // Customize names & colors here!
     const defaultTokens = {
       p1: { name: 'Player 1', x: 150, y: 150, color: '#2b9348', locked: true },
       p2: { name: 'Player 2', x: 150, y: 230, color: '#3a86ff', locked: true },
@@ -150,7 +185,6 @@
 
     let currentTokensData = {};
 
-    // Ensure all 5 permanent tokens always exist in Firebase
     function ensurePermanentTokens(data) {
       const updates = {};
       Object.entries(defaultTokens).forEach(([id, token]) => {
@@ -205,7 +239,6 @@
     });
 
     function renderTokens(tokensData) {
-      // Remove DOM elements for deleted tokens
       document.querySelectorAll('.token').forEach(el => {
         if (!tokensData[el.dataset.id]) el.remove();
       });
@@ -223,14 +256,13 @@
           labelSpan.className = 'token-label';
           el.appendChild(labelSpan);
 
-          // Only add a delete button for non-locked tokens
           if (!isLocked) {
             const delBtn = document.createElement('button');
             delBtn.className = 'delete-btn';
             delBtn.title = 'Delete token';
             delBtn.textContent = '×';
             delBtn.addEventListener('pointerdown', (e) => {
-              e.stopPropagation(); // Prevent starting a drag
+              e.stopPropagation();
             });
             delBtn.addEventListener('click', (e) => {
               e.stopPropagation();

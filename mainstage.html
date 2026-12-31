@@ -17,7 +17,7 @@
       top: 10px;
       left: 10px;
       z-index: 100;
-      background: rgba(20, 20, 25, 0.9);
+      background: rgba(20, 20, 25, 0.92);
       padding: 8px 12px;
       border-radius: 8px;
       display: flex;
@@ -53,6 +53,24 @@
       cursor: pointer;
     }
 
+    .slider-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #ddd;
+    }
+    #grid-size-slider {
+      width: 90px;
+      cursor: pointer;
+    }
+
+    #status {
+      font-size: 11px;
+      color: #ffd166;
+      margin-left: 4px;
+    }
+
     #map-container {
       position: relative;
       width: 100%;
@@ -62,7 +80,6 @@
       background-position: center;
     }
 
-    /* Visual border when dragging a map file over the screen */
     #map-container.drag-over::after {
       content: "Drop battlemap image here to upload";
       position: fixed;
@@ -80,13 +97,11 @@
       text-shadow: 0 2px 10px rgba(0,0,0,0.8);
     }
 
-    /* --- HEX & SQUARE GRID OVERLAYS --- */
     #grid-overlay {
       position: absolute;
       inset: 0;
       pointer-events: none;
     }
-    /* Flat-top Hex Grid via inline SVG pattern */
     #grid-overlay.hex {
       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='51.96' viewBox='0 0 90 51.96'%3E%3Cpath d='M0 25.98 L15 0 L45 0 L60 25.98 L45 51.96 L15 51.96 Z M60 25.98 L90 25.98' fill='none' stroke='rgba(255,255,255,0.28)' stroke-width='1.2'/%3E%3C/svg%3E");
       background-size: 90px 51.96px;
@@ -118,329 +133,13 @@
       transform: translate(-50%, -50%);
       text-align: center;
       touch-action: none;
+      z-index: 10;
     }
     .token:active { cursor: grabbing; z-index: 50; }
-
-    .token.locked {
-      border-color: #ffd166;
-    }
+    .token.locked { border-color: #ffd166; }
 
     .delete-btn {
       position: absolute;
       top: -6px;
       right: -6px;
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      background: #111;
-      color: #fff;
-      border: 1.5px solid #fff;
-      font-size: 12px;
-      line-height: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      padding: 0;
-    }
-    .delete-btn:hover {
-      background: #d90429;
-    }
-  </style>
-</head>
-<body>
-  <div id="toolbar">
-    <span>Map:</span>
-    <select id="map-select">
-      <option value="https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1600&q=80">Default Castle</option>
-      <option value="tavern.jpg">Tavern</option>
-      <option value="forest.jpg">Forest Ambush</option>
-      <option value="dungeon.png">Dungeon</option>
-      <option value="__custom__" disabled hidden>Uploaded Custom Map</option>
-    </select>
-
-    <button id="upload-map-btn">Upload Map</button>
-    <input type="file" id="map-file-input" accept="image/*" style="display: none;" />
-
-    <button id="grid-toggle-btn">Grid: Hex</button>
-    <button id="add-npc-btn">+ Add NPC</button>
-    <button id="clear-npcs-btn">Clear NPCs</button>
-    <button id="reset-btn">Reset Party</button>
-  </div>
-
-  <div id="map-container">
-    <div id="grid-overlay" class="hex"></div>
-  </div>
-
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getDatabase, ref, onValue, set, update, remove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-
-    const firebaseConfig = {
-      apiKey: "AIzaSyCOA34_KxS6zdBas_qnknUneCNPX2ZHUzg",
-      authDomain: "vtt--meet.firebaseapp.com",
-      databaseURL: "https://vtt--meet-default-rtdb.firebaseio.com",
-      projectId: "vtt--meet",
-      storageBucket: "vtt--meet.firebasestorage.app",
-      messagingSenderId: "455981815307",
-      appId: "1:455981815307:web:6d8f2b852236cf1957990e",
-      measurementId: "G-DQV102TJ7P"
-    };
-
-    const app = initializeApp(firebaseConfig);
-    const db = getDatabase(app);
-    const tokensRef = ref(db, 'tokens');
-    const mapRef = ref(db, 'currentMap');
-    const gridRef = ref(db, 'gridMode');
-
-    const mapContainer = document.getElementById('map-container');
-    const mapSelect = document.getElementById('map-select');
-    const gridOverlay = document.getElementById('grid-overlay');
-    const gridToggleBtn = document.getElementById('grid-toggle-btn');
-    const fileInput = document.getElementById('map-file-input');
-
-    // --- GRID MODE SYNC (HEX / SQUARE / OFF) ---
-    const gridModes = ['hex', 'square', 'off'];
-    const gridLabels = { hex: 'Grid: Hex', square: 'Grid: Square', off: 'Grid: Off' };
-    let currentGridMode = 'hex';
-
-    onValue(gridRef, (snapshot) => {
-      const mode = snapshot.val();
-      if (mode && gridModes.includes(mode)) {
-        currentGridMode = mode;
-        gridOverlay.className = mode;
-        gridToggleBtn.textContent = gridLabels[mode];
-      }
-    });
-
-    gridToggleBtn.addEventListener('click', () => {
-      const nextIndex = (gridModes.indexOf(currentGridMode) + 1) % gridModes.length;
-      set(gridRef, gridModes[nextIndex]);
-    });
-
-    // --- MAP SWITCHER SYNC ---
-    onValue(mapRef, (snapshot) => {
-      const mapData = snapshot.val();
-      if (mapData) {
-        mapContainer.style.backgroundImage = `url('${mapData}')`;
-        if (mapData.startsWith('data:image')) {
-          mapSelect.value = '__custom__';
-        } else {
-          mapSelect.value = mapData;
-        }
-      }
-    });
-
-    mapSelect.addEventListener('change', (e) => {
-      if (e.target.value !== '__custom__') {
-        set(mapRef, e.target.value);
-      }
-    });
-
-    // --- UPLOAD & DRAG-AND-DROP MAP HANDLER ---
-    function processAndUploadMap(file) {
-      if (!file || !file.type.startsWith('image/')) {
-        alert('Please drop or select a valid image file (PNG, JPG, WebP).');
-        return;
-      }
-
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const img = new Image();
-        img.onload = () => {
-          // Resize to max 1600px wide/tall & compress so it syncs fast via Firebase
-          const MAX_DIM = 1600;
-          let { width, height } = img;
-          if (width > MAX_DIM || height > MAX_DIM) {
-            if (width > height) {
-              height = Math.round((height * MAX_DIM) / width);
-              width = MAX_DIM;
-            } else {
-              width = Math.round((width * MAX_DIM) / height);
-              height = MAX_DIM;
-            }
-          }
-
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
-
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
-          set(mapRef, dataUrl);
-        };
-        img.src = event.target.result;
-      };
-      reader.readAsDataURL(file);
-    }
-
-    // Button click upload
-    document.getElementById('upload-map-btn').addEventListener('click', () => {
-      fileInput.click();
-    });
-
-    fileInput.addEventListener('change', (e) => {
-      if (e.target.files[0]) {
-        processAndUploadMap(e.target.files[0]);
-        e.target.value = ''; // Allow re-uploading the same file
-      }
-    });
-
-    // Drag and drop anywhere onto the map
-    window.addEventListener('dragover', (e) => {
-      e.preventDefault();
-      mapContainer.classList.add('drag-over');
-    });
-
-    window.addEventListener('dragleave', (e) => {
-      if (e.relatedTarget === null) {
-        mapContainer.classList.remove('drag-over');
-      }
-    });
-
-    window.addEventListener('drop', (e) => {
-      e.preventDefault();
-      mapContainer.classList.remove('drag-over');
-      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-        processAndUploadMap(e.dataTransfer.files[0]);
-      }
-    });
-
-    // --- 5 PERMANENT, UNDELETABLE TOKENS ---
-    const defaultTokens = {
-      p1: { name: 'Player 1', x: 150, y: 150, color: '#2b9348', locked: true },
-      p2: { name: 'Player 2', x: 150, y: 230, color: '#3a86ff', locked: true },
-      p3: { name: 'Player 3', x: 150, y: 310, color: '#8338ec', locked: true },
-      p4: { name: 'Player 4', x: 150, y: 390, color: '#fb8500', locked: true },
-      p5: { name: 'Player 5', x: 150, y: 470, color: '#0096c7', locked: true }
-    };
-
-    let currentTokensData = {};
-
-    function ensurePermanentTokens(data) {
-      const updates = {};
-      Object.entries(defaultTokens).forEach(([id, token]) => {
-        if (!data || !data[id]) {
-          updates[id] = token;
-        }
-      });
-      if (Object.keys(updates).length > 0) {
-        update(tokensRef, updates);
-      }
-    }
-
-    document.getElementById('reset-btn').addEventListener('click', () => {
-      update(tokensRef, defaultTokens);
-    });
-
-    document.getElementById('add-npc-btn').addEventListener('click', () => {
-      const label = prompt('Token Name:', 'Goblin');
-      if (!label) return;
-      const id = 'npc_' + Date.now();
-      update(ref(db, `tokens/${id}`), {
-        name: label.trim().slice(0, 8),
-        x: 420,
-        y: 250,
-        color: '#d90429',
-        locked: false
-      });
-    });
-
-    document.getElementById('clear-npcs-btn').addEventListener('click', () => {
-      if (!confirm('Remove all added NPC tokens?')) return;
-      const updates = {};
-      Object.entries(currentTokensData).forEach(([id, t]) => {
-        if (!t.locked && !defaultTokens[id]) {
-          updates[id] = null;
-        }
-      });
-      if (Object.keys(updates).length > 0) {
-        update(tokensRef, updates);
-      }
-    });
-
-    onValue(tokensRef, (snapshot) => {
-      const data = snapshot.val() || {};
-      currentTokensData = data;
-      ensurePermanentTokens(data);
-      renderTokens(data);
-    });
-
-    function renderTokens(tokensData) {
-      document.querySelectorAll('.token').forEach(el => {
-        if (!tokensData[el.dataset.id]) el.remove();
-      });
-
-      Object.entries(tokensData).forEach(([id, t]) => {
-        const isLocked = Boolean(t.locked || defaultTokens[id]);
-        let el = document.querySelector(`.token[data-id="${id}"]`);
-
-        if (!el) {
-          el = document.createElement('div');
-          el.className = isLocked ? 'token locked' : 'token';
-          el.dataset.id = id;
-
-          const labelSpan = document.createElement('span');
-          labelSpan.className = 'token-label';
-          el.appendChild(labelSpan);
-
-          if (!isLocked) {
-            const delBtn = document.createElement('button');
-            delBtn.className = 'delete-btn';
-            delBtn.title = 'Delete token';
-            delBtn.textContent = '×';
-            delBtn.addEventListener('pointerdown', (e) => {
-              e.stopPropagation();
-            });
-            delBtn.addEventListener('click', (e) => {
-              e.stopPropagation();
-              remove(ref(db, `tokens/${id}`));
-            });
-            el.appendChild(delBtn);
-          }
-
-          mapContainer.appendChild(el);
-          makeDraggable(el, id);
-        }
-
-        el.querySelector('.token-label').textContent = t.name;
-        el.style.backgroundColor = t.color;
-
-        if (!el.classList.contains('dragging')) {
-          el.style.left = `${t.x}px`;
-          el.style.top = `${t.y}px`;
-        }
-      });
-    }
-
-    function makeDraggable(el, id) {
-      el.addEventListener('pointerdown', (e) => {
-        if (e.target.classList.contains('delete-btn')) return;
-        e.preventDefault();
-        el.classList.add('dragging');
-        el.setPointerCapture(e.pointerId);
-
-        const onMove = (moveEvent) => {
-          const rect = mapContainer.getBoundingClientRect();
-          const x = Math.round(moveEvent.clientX - rect.left);
-          const y = Math.round(moveEvent.clientY - rect.top);
-          el.style.left = `${x}px`;
-          el.style.top = `${y}px`;
-          update(ref(db, `tokens/${id}`), { x, y });
-        };
-
-        const onUp = (upEvent) => {
-          el.classList.remove('dragging');
-          el.releasePointerCapture(upEvent.pointerId);
-          el.removeEventListener('pointermove', onMove);
-          el.removeEventListener('pointerup', onUp);
-        };
-
-        el.addEventListener('pointermove', onMove);
-        el.addEventListener('pointerup', onUp);
-      });
-    }
-  </script>
-</body>
-</html>
+      width: 18px

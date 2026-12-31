@@ -313,3 +313,134 @@
       p2: { name: 'Player 2', x: 150, y: 230, color: '#3a86ff', locked: true },
       p3: { name: 'Player 3', x: 150, y: 310, color: '#8338ec', locked: true },
       p4: { name: 'Player 4', x: 150, y: 390, color: '#fb8500', locked: true },
+      p5: { name: 'Player 5', x: 150, y: 470, color: '#0096c7', locked: true }
+    };
+
+    let currentTokensData = {};
+
+    function ensurePermanentTokens(data) {
+      const updates = {};
+      Object.entries(defaultTokens).forEach(([id, token]) => {
+        if (!data || !data[id]) {
+          updates[id] = token;
+        }
+      });
+      if (Object.keys(updates).length > 0) {
+        update(tokensRef, updates);
+      }
+    }
+
+    document.getElementById('reset-btn').addEventListener('click', () => {
+      update(tokensRef, defaultTokens);
+    });
+
+    document.getElementById('add-npc-btn').addEventListener('click', () => {
+      const label = prompt('Token Name:', 'Goblin');
+      if (!label) return;
+      const id = 'npc_' + Date.now();
+      update(ref(db, `tokens/${id}`), {
+        name: label.trim().slice(0, 8),
+        x: 420,
+        y: 250,
+        color: '#d90429',
+        locked: false
+      });
+    });
+
+    document.getElementById('clear-npcs-btn').addEventListener('click', () => {
+      if (!confirm('Remove all added NPC tokens?')) return;
+      const updates = {};
+      Object.entries(currentTokensData).forEach(([id, t]) => {
+        if (!t.locked && !defaultTokens[id]) {
+          updates[id] = null;
+        }
+      });
+      if (Object.keys(updates).length > 0) {
+        update(tokensRef, updates);
+      }
+    });
+
+    onValue(tokensRef, (snapshot) => {
+      const data = snapshot.val() || {};
+      currentTokensData = data;
+      ensurePermanentTokens(data);
+      renderTokens(data);
+    });
+
+    function renderTokens(tokensData) {
+      document.querySelectorAll('.token').forEach(el => {
+        if (!tokensData[el.dataset.id]) el.remove();
+      });
+
+      Object.entries(tokensData).forEach(([id, t]) => {
+        const isLocked = Boolean(t.locked || defaultTokens[id]);
+        let el = document.querySelector(`.token[data-id="${id}"]`);
+
+        if (!el) {
+          el = document.createElement('div');
+          el.className = isLocked ? 'token locked' : 'token';
+          el.dataset.id = id;
+
+          const labelSpan = document.createElement('span');
+          labelSpan.className = 'token-label';
+          el.appendChild(labelSpan);
+
+          if (!isLocked) {
+            const delBtn = document.createElement('button');
+            delBtn.className = 'delete-btn';
+            delBtn.title = 'Delete token';
+            delBtn.textContent = '×';
+            delBtn.addEventListener('pointerdown', (e) => {
+              e.stopPropagation();
+            });
+            delBtn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              remove(ref(db, `tokens/${id}`));
+            });
+            el.appendChild(delBtn);
+          }
+
+          mapContainer.appendChild(el);
+          makeDraggable(el, id);
+        }
+
+        el.querySelector('.token-label').textContent = t.name;
+        el.style.backgroundColor = t.color;
+
+        if (!el.classList.contains('dragging')) {
+          el.style.left = `${t.x}px`;
+          el.style.top = `${t.y}px`;
+        }
+      });
+    }
+
+    function makeDraggable(el, id) {
+      el.addEventListener('pointerdown', (e) => {
+        if (e.target.classList.contains('delete-btn')) return;
+        e.preventDefault();
+        el.classList.add('dragging');
+        el.setPointerCapture(e.pointerId);
+
+        const onMove = (moveEvent) => {
+          const rect = mapContainer.getBoundingClientRect();
+          const x = Math.round(moveEvent.clientX - rect.left);
+          const y = Math.round(moveEvent.clientY - rect.top);
+          el.style.left = `${x}px`;
+          el.style.top = `${y}px`;
+          update(ref(db, `tokens/${id}`), { x, y });
+        };
+
+        const onUp = (upEvent) => {
+          el.classList.remove('dragging');
+          el.releasePointerCapture(upEvent.pointerId);
+          el.removeEventListener('pointermove', onMove);
+          el.removeEventListener('pointerup', onUp);
+        };
+
+        el.addEventListener('pointermove', onMove);
+        el.addEventListener('pointerup', onUp);
+      });
+    }
+  </script>
+</body>
+</html>

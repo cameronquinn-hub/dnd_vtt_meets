@@ -45,7 +45,6 @@
       background-size: cover;
       background-position: center;
     }
-    /* Optional subtle grid overlay */
     #grid-overlay {
       position: absolute;
       inset: 0;
@@ -92,7 +91,6 @@
 
     const CLOUD_PROJECT_NUMBER = '455981815307';
 
-// Replace with your Firebase project config
     const firebaseConfig = {
       apiKey: "AIzaSyCOA34_KxS6zdBas_qnknUneCNPX2ZHUzg",
       authDomain: "vtt--meet.firebaseapp.com",
@@ -152,7 +150,6 @@
     });
 
     function renderTokens(tokensData) {
-      // Remove tokens no longer in DB
       document.querySelectorAll('.token').forEach(el => {
         if (!tokensData[el.dataset.id]) el.remove();
       });
@@ -187,7 +184,6 @@
           const y = Math.round(moveEvent.clientY - rect.top);
           el.style.left = `${x}px`;
           el.style.top = `${y}px`;
-          // Sync live position to Firebase
           update(ref(db, `tokens/${id}`), { x, y });
         };
 

@@ -40,6 +40,9 @@
     #toolbar button:hover { filter: brightness(1.1); }
     #upload-map-btn { background: #2b9348 !important; }
     #grid-toggle-btn { background: #6c757d !important; }
+    #pan-zoom-btn { background: #4361ee !important; }
+    #pan-zoom-btn.active { background: #06d6a0 !important; color: #111 !important; font-weight: bold; }
+    #reset-view-btn { background: #495057 !important; }
     #clear-npcs-btn { background: #d90429 !important; }
     #reset-btn { background: #495057 !important; }
     #roll-d20-btn { background: #7209b7 !important; }
@@ -80,6 +83,17 @@
       background-image: url('https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=1600&q=80');
       background-size: cover;
       background-position: center;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+    #map-container.pan-mode {
+      cursor: grab;
+    }
+    #map-container.pan-mode:active {
+      cursor: grabbing;
+    }
+    #map-container.pan-mode .token {
+      pointer-events: none;
     }
 
     #map-container.drag-over::after {
@@ -252,6 +266,9 @@
       <input type="range" id="grid-size-slider" min="30" max="160" value="90" />
     </label>
 
+    <button id="pan-zoom-btn">Pan/Zoom: Off</button>
+    <button id="reset-view-btn">Reset View</button>
+
     <button id="add-npc-btn">+ Add NPC</button>
     <button id="clear-npcs-btn">Clear NPCs</button>
     <button id="reset-btn">Reset Party</button>
@@ -292,6 +309,71 @@
 
     let currentTokensData = { ...defaultTokens };
     let db = null, tokensRef = null, mapRef = null, gridRef = null, gridSizeRef = null, diceRef = null;
+
+    // --- PAN & ZOOM CAMERA STATE ---
+    const panZoomBtn = document.getElementById('pan-zoom-btn');
+    const resetViewBtn = document.getElementById('reset-view-btn');
+    let panZoomEnabled = false;
+    let isPanning = false;
+    let panX = 0;
+    let panY = 0;
+    let scale = 1;
+    let startMouseX = 0;
+    let startMouseY = 0;
+
+    function applyCameraTransform() {
+      mapContainer.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+    }
+
+    panZoomBtn.addEventListener('click', () => {
+      panZoomEnabled = !panZoomEnabled;
+      panZoomBtn.textContent = panZoomEnabled ? 'Pan/Zoom: On' : 'Pan/Zoom: Off';
+      panZoomBtn.classList.toggle('active', panZoomEnabled);
+      mapContainer.classList.toggle('pan-mode', panZoomEnabled);
+    });
+
+    resetViewBtn.addEventListener('click', () => {
+      panX = 0;
+      panY = 0;
+      scale = 1;
+      applyCameraTransform();
+    });
+
+    window.addEventListener('pointerdown', (e) => {
+      if (!panZoomEnabled || e.target.closest('#toolbar')) return;
+      isPanning = true;
+      startMouseX = e.clientX - panX;
+      startMouseY = e.clientY - panY;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!isPanning) return;
+      panX = e.clientX - startMouseX;
+      panY = e.clientY - startMouseY;
+      applyCameraTransform();
+    });
+
+    window.addEventListener('pointerup', () => {
+      isPanning = false;
+    });
+
+    window.addEventListener('wheel', (e) => {
+      if (!panZoomEnabled || e.target.closest('#toolbar')) return;
+      e.preventDefault();
+
+      const zoomFactor = e.deltaY < 0 ? 1.12 : 0.89;
+      const newScale = Math.min(Math.max(scale * zoomFactor, 0.5), 3.0);
+
+      const rect = mapContainer.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left;
+      const mouseY = e.clientY - rect.top;
+
+      panX -= (mouseX / scale) * (newScale - scale);
+      panY -= (mouseY / scale) * (newScale - scale);
+      scale = newScale;
+
+      applyCameraTransform();
+    }, { passive: false });
 
     // Render tokens immediately so the screen is never blank
     renderTokens(currentTokensData);
@@ -560,15 +642,15 @@
 
     function makeDraggable(el, id) {
       el.addEventListener('pointerdown', (e) => {
-        if (e.target.classList.contains('delete-btn')) return;
+        if (panZoomEnabled || e.target.classList.contains('delete-btn')) return;
         e.preventDefault();
         el.classList.add('dragging');
         el.setPointerCapture(e.pointerId);
 
         const onMove = (moveEvent) => {
           const rect = mapContainer.getBoundingClientRect();
-          const x = Math.round(moveEvent.clientX - rect.left);
-          const y = Math.round(moveEvent.clientY - rect.top);
+          const x = Math.round((moveEvent.clientX - rect.left) / scale);
+          const y = Math.round((moveEvent.clientY - rect.top) / scale);
           el.style.left = `${x}px`;
           el.style.top = `${y}px`;
           if (currentTokensData[id]) {

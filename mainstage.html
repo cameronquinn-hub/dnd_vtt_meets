@@ -53,7 +53,7 @@
       cursor: pointer;
     }
 
-    .slider-label {
+    #grid-size-label {
       display: flex;
       align-items: center;
       gap: 6px;
@@ -103,43 +103,4 @@
       pointer-events: none;
     }
     #grid-overlay.hex {
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='51.96' viewBox='0 0 90 51.96'%3E%3Cpath d='M0 25.98 L15 0 L45 0 L60 25.98 L45 51.96 L15 51.96 Z M60 25.98 L90 25.98' fill='none' stroke='rgba(255,255,255,0.28)' stroke-width='1.2'/%3E%3C/svg%3E");
-      background-size: 90px 51.96px;
-    }
-    #grid-overlay.square {
-      background-image:
-        linear-gradient(to right, rgba(255,255,255,0.22) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(255,255,255,0.22) 1px, transparent 1px);
-      background-size: 60px 60px;
-    }
-    #grid-overlay.off {
-      display: none;
-    }
-
-    .token {
-      position: absolute;
-      width: 54px;
-      height: 54px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: bold;
-      font-size: 11px;
-      color: #fff;
-      border: 3px solid #fff;
-      box-shadow: 0 4px 10px rgba(0,0,0,0.6);
-      cursor: grab;
-      transform: translate(-50%, -50%);
-      text-align: center;
-      touch-action: none;
-      z-index: 10;
-    }
-    .token:active { cursor: grabbing; z-index: 50; }
-    .token.locked { border-color: #ffd166; }
-
-    .delete-btn {
-      position: absolute;
-      top: -6px;
-      right: -6px;
-      width: 18px
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='51.96' viewBox='0 0 90 51.96'%3E%3Cpath d='M0 25.98 L15 0 L45 0 L60 25.98 L45 51.96 L15 51.96 Z M60 25.98 L90 25.98' fill='none

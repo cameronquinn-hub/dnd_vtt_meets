@@ -38,6 +38,39 @@
       font-weight: 500;
     }
     #toolbar button:hover { filter: brightness(1.1); }
+
+    /* --- COLLAPSE TOOLBAR BUBBLE --- */
+    #collapse-toolbar-btn {
+      background: #2b2d42 !important;
+      border: 1px solid rgba(255, 255, 255, 0.25) !important;
+      padding: 4px 8px !important;
+      font-size: 14px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+    #toolbar.collapsed {
+      padding: 0;
+      background: transparent;
+      border-color: transparent;
+      gap: 0;
+    }
+    #toolbar.collapsed > :not(#collapse-toolbar-btn) {
+      display: none !important;
+    }
+    #toolbar.collapsed #collapse-toolbar-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50% !important;
+      background: rgba(20, 20, 28, 0.92) !important;
+      border: 1px solid rgba(255, 255, 255, 0.3) !important;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      padding: 0 !important;
+    }
+
     #upload-map-btn { background: #2b9348 !important; }
     #grid-toggle-btn { background: #6c757d !important; }
     #pan-zoom-btn { background: #4361ee !important; }
@@ -478,6 +511,8 @@
 </head>
 <body>
   <div id="toolbar">
+    <button type="button" id="collapse-toolbar-btn" title="Collapse toolbar">«</button>
+
     <span>Map:</span>
     <select id="map-select">
       <option value="hawkhaven.jpg">Hawkhaven</option>
@@ -604,6 +639,21 @@
     const gridSizeSlider = document.getElementById('grid-size-slider');
     const fileInput = document.getElementById('map-file-input');
     const statusEl = document.getElementById('status');
+
+    // --- COLLAPSE / EXPAND TOOLBAR ---
+    const toolbarEl = document.getElementById('toolbar');
+    const collapseToolbarBtn = document.getElementById('collapse-toolbar-btn');
+
+    collapseToolbarBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isCollapsed = toolbarEl.classList.toggle('collapsed');
+      collapseToolbarBtn.textContent = isCollapsed ? '»' : '«';
+      collapseToolbarBtn.title = isCollapsed ? 'Expand toolbar' : 'Collapse toolbar';
+
+      if (isCollapsed) {
+        document.querySelectorAll('.dropdown-menu.open').forEach((m) => m.classList.remove('open'));
+      }
+    });
 
     // --- TOOLBAR DROPDOWN MENUS ---
     document.querySelectorAll('.dropdown-toggle').forEach((btn) => {

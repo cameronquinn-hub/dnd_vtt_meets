@@ -332,6 +332,67 @@
       font-size: 13px;
       color: #ffd166;
     }
+
+    #party-config-btn { background: #2a9d8f !important; }
+
+#party-config-modal {
+  position: fixed;
+  top: 60px;
+  left: 10px;
+  z-index: 410;
+  background: rgba(20, 20, 28, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  padding: 12px;
+  width: 310px;
+  max-height: 70vh;
+  overflow-y: auto;
+  color: #fff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+#party-config-modal.open { display: flex; }
+
+.party-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #14141b;
+  padding: 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.party-row input[type="text"] {
+  flex: 1;
+  background: #2b2d42;
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 4px;
+  padding: 4px 6px;
+  font-size: 13px;
+  user-select: text;
+}
+.party-row input[type="color"] {
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 0;
+}
+.party-remove-btn {
+  background: #d90429;
+  color: #fff;
+  border: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: bold;
+}
   </style>
 </head>
 <body>
@@ -361,6 +422,7 @@
     <button id="add-npc-btn">+ Add NPC</button>
     <button id="clear-npcs-btn">Clear NPCs</button>
     <button id="reset-btn">Reset Party</button>
+    <button id="party-config-btn">Party Config</button>
     <button id="roll-d20-btn">Roll d20</button>
     <button id="roll-d100-btn">Roll d100</button>
     <button id="custom-roll-btn">Custom Roll</button>
@@ -388,6 +450,15 @@
       <button id="close-builder-btn" style="background:none; border:none; color:#aaa; cursor:pointer; font-size:16px;">×</button>
     </div>
 
+<div id="party-config-modal">
+  <div style="display:flex; justify-content:space-between; align-items:center;">
+    <strong>Party Configuration</strong>
+    <button id="close-party-config-btn" style="background:none; border:none; color:#aaa; cursor:pointer; font-size:16px;">×</button>
+  </div>
+  <div id="party-list" style="display:flex; flex-direction:column; gap:6px;"></div>
+  <button id="add-player-btn" style="background:#2b9348; color:#fff; font-weight:bold; border:none; padding:7px; border-radius:6px; cursor:pointer; margin-top:4px;">+ Add Player</button>
+</div>
+    
     <div class="builder-row">
       <input type="number" id="custom-dice-count" min="1" max="50" value="1" />
       <select id="custom-dice-sides">

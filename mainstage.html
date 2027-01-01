@@ -157,7 +157,7 @@
       position: relative;
       width: 100%;
       height: 100%;
-      background-image: url('Hawkhaven.jpg');
+      background-image: url('hawkhaven.jpg');
       background-size: contain;
       background-repeat: no-repeat;
       background-position: center top;
@@ -448,6 +448,67 @@
       color: #ffd166;
     }
 
+    /* --- SAVED CUSTOM ROLLS --- */
+    #saved-rolls-section {
+      border-top: 1px solid rgba(255, 255, 255, 0.15);
+      padding-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    #save-roll-name {
+      flex: 1;
+      background: #2b2d42;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 4px;
+      padding: 5px 6px;
+      font-size: 13px;
+      user-select: text;
+    }
+    #saved-rolls-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 150px;
+      overflow-y: auto;
+    }
+    .saved-roll-item {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+    }
+    .saved-roll-btn {
+      flex: 1;
+      background: #2b2d42;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 4px;
+      padding: 5px 8px;
+      text-align: left;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .saved-roll-btn:hover {
+      background: #3a86ff;
+    }
+    .saved-roll-btn span {
+      color: #ffd166;
+      font-family: monospace;
+      float: right;
+    }
+    .delete-saved-roll-btn {
+      background: #d90429;
+      color: #fff;
+      border: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: bold;
+      line-height: 1;
+    }
+
     /* --- PARTY CONFIGURATION MODAL --- */
     #party-config-modal {
       position: fixed;
@@ -515,10 +576,10 @@
 
     <span>Map:</span>
     <select id="map-select">
-      <option value="Hawkhaven.jpg">Hawkhaven</option>
-      <option value="Wildenreach.jpg">Wildenreach</option>
-      <option value="Thule.jpg">Thule</option>
-      <option value="Vaskyria.jpg">Vaskyria</option>
+      <option value="hawkhaven.jpg">Hawkhaven</option>
+      <option value="wildenreach.jpg">Wildenreach</option>
+      <option value="thule.jpg">Thule</option>
+      <option value="vaskyria.jpg">Vaskyria</option>
       <option value="__custom__" disabled hidden>Uploaded Custom Map</option>
     </select>
 
@@ -617,6 +678,14 @@
     </div>
 
     <button id="roll-custom-pool-btn" style="background:#06d6a0; color:#111; font-weight:bold; border:none; padding:8px; border-radius:6px; cursor:pointer;">Roll Total</button>
+
+    <div id="saved-rolls-section">
+      <div class="builder-row">
+        <input type="text" id="save-roll-name" maxlength="20" placeholder="Name (e.g. Greatsword)" />
+        <button type="button" id="save-roll-btn" style="background:#f77f00; color:#fff; border:none; padding:5px 10px; border-radius:4px; cursor:pointer; font-weight:600;">Save</button>
+      </div>
+      <div id="saved-rolls-list"></div>
+    </div>
   </div>
 
   <div id="party-config-modal">
@@ -1530,19 +1599,12 @@
       updatePoolDisplay();
     });
 
-    document.getElementById('roll-custom-pool-btn').addEventListener('click', () => {
-      const activePool = dicePool.length > 0
-        ? dicePool
-        : [{
-            count: Math.max(1, parseInt(document.getElementById('custom-dice-count').value, 10) || 1),
-            sides: parseInt(document.getElementById('custom-dice-sides').value, 10)
-          }];
-
-      const bonus = parseInt(bonusInput.value, 10) || 0;
+    // --- REUSABLE CUSTOM ROLL EXECUTOR ---
+    function executeCustomRoll(pool, bonus, label = '') {
       let total = bonus;
       const breakdownParts = [];
 
-      activePool.forEach((group) => {
+      pool.forEach((group) => {
         const rolls = [];
         for (let i = 0; i < group.count; i++) {
           const r = Math.floor(Math.random() * group.sides) + 1;
@@ -1556,12 +1618,13 @@
       if (bonus < 0) breakdownParts.push(`${bonus}`);
 
       const roller = localStorage.getItem('vttPlayerName') || 'DM / Player';
+      const prefix = label ? `${label} — ` : '';
       const rollData = {
         id: Date.now(),
         type: 'custom',
         sides: 100,
         result: total,
-        breakdown: breakdownParts.join(' + ').replace(' + -', ' - '),
+        breakdown: `${prefix}${breakdownParts.join(' + ').replace(' + -', ' - ')}`,
         roller
       };
 
@@ -1570,7 +1633,99 @@
       } else {
         playDiceAnimation(rollData);
       }
+    }
+
+    function getActivePool() {
+      return dicePool.length > 0
+        ? dicePool.map((g) => ({ count: g.count, sides: g.sides }))
+        : [{
+            count: Math.max(1, parseInt(document.getElementById('custom-dice-count').value, 10) || 1),
+            sides: parseInt(document.getElementById('custom-dice-sides').value, 10)
+          }];
+    }
+
+    document.getElementById('roll-custom-pool-btn').addEventListener('click', () => {
+      const activePool = getActivePool();
+      const bonus = parseInt(bonusInput.value, 10) || 0;
+      executeCustomRoll(activePool, bonus);
     });
+
+    // --- SAVED CUSTOM ROLLS (LocalStorage) ---
+    const saveRollNameInput = document.getElementById('save-roll-name');
+    const saveRollBtn = document.getElementById('save-roll-btn');
+    const savedRollsList = document.getElementById('saved-rolls-list');
+    const SAVED_ROLLS_KEY = 'vttSavedCustomRolls';
+
+    let savedRolls = [];
+    try {
+      savedRolls = JSON.parse(localStorage.getItem(SAVED_ROLLS_KEY)) || [];
+    } catch {
+      savedRolls = [];
+    }
+
+    function formatPoolFormula(pool, bonus) {
+      const parts = pool.map((g) => `${g.count}d${g.sides}`).join(' + ');
+      if (bonus > 0) return `${parts}+${bonus}`;
+      if (bonus < 0) return `${parts}${bonus}`;
+      return parts;
+    }
+
+    function persistSavedRolls() {
+      localStorage.setItem(SAVED_ROLLS_KEY, JSON.stringify(savedRolls));
+    }
+
+    function renderSavedRolls() {
+      savedRollsList.innerHTML = '';
+      if (savedRolls.length === 0) {
+        savedRollsList.innerHTML = '<div style="color:#888; font-size:11px;">No saved rolls yet.</div>';
+        return;
+      }
+
+      savedRolls.forEach((preset, index) => {
+        const row = document.createElement('div');
+        row.className = 'saved-roll-item';
+
+        const rollBtn = document.createElement('button');
+        rollBtn.type = 'button';
+        rollBtn.className = 'saved-roll-btn';
+        rollBtn.innerHTML = `${preset.name} <span>${formatPoolFormula(preset.pool, preset.bonus)}</span>`;
+        rollBtn.addEventListener('click', () => {
+          executeCustomRoll(preset.pool, preset.bonus, preset.name);
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'delete-saved-roll-btn';
+        delBtn.title = 'Delete saved roll';
+        delBtn.textContent = '×';
+        delBtn.addEventListener('click', () => {
+          savedRolls.splice(index, 1);
+          persistSavedRolls();
+          renderSavedRolls();
+        });
+
+        row.appendChild(rollBtn);
+        row.appendChild(delBtn);
+        savedRollsList.appendChild(row);
+      });
+    }
+
+    saveRollBtn.addEventListener('click', () => {
+      const name = saveRollNameInput.value.trim();
+      if (!name) {
+        saveRollNameInput.focus();
+        return;
+      }
+      const pool = getActivePool();
+      const bonus = parseInt(bonusInput.value, 10) || 0;
+
+      savedRolls.push({ name, pool, bonus });
+      persistSavedRolls();
+      saveRollNameInput.value = '';
+      renderSavedRolls();
+    });
+
+    renderSavedRolls();
   </script>
 </body>
 </html>

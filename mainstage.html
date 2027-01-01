@@ -43,6 +43,8 @@
     #pan-zoom-btn { background: #4361ee !important; }
     #pan-zoom-btn.active { background: #06d6a0 !important; color: #111 !important; font-weight: bold; }
     #reset-view-btn { background: #495057 !important; }
+    #ruler-btn { background: #e07a5f !important; }
+    #ruler-btn.active { background: #ffd166 !important; color: #111 !important; font-weight: bold; }
     #clear-npcs-btn { background: #d90429 !important; }
     #reset-btn { background: #495057 !important; }
     #roll-d20-btn { background: #7209b7 !important; }
@@ -96,6 +98,12 @@
     #map-container.pan-mode .token {
       pointer-events: none;
     }
+    #map-container.ruler-mode {
+      cursor: crosshair;
+    }
+    #map-container.ruler-mode .token {
+      pointer-events: none;
+    }
 
     #map-container.drag-over::after {
       content: "Drop battlemap image here to upload";
@@ -131,6 +139,31 @@
     }
     #grid-overlay.off {
       display: none;
+    }
+
+    /* --- RULER OVERLAY --- */
+    #ruler-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 40;
+    }
+    #ruler-label {
+      position: absolute;
+      background: rgba(15, 15, 20, 0.92);
+      color: #ffd166;
+      border: 1px solid #ffd166;
+      padding: 3px 8px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: bold;
+      pointer-events: none;
+      transform: translate(-50%, -140%);
+      z-index: 45;
+      display: none;
+      white-space: nowrap;
     }
 
     .token {
@@ -323,6 +356,7 @@
 
     <button id="pan-zoom-btn">Pan/Zoom: Off</button>
     <button id="reset-view-btn">Reset View</button>
+    <button id="ruler-btn">Ruler: Off</button>
 
     <button id="add-npc-btn">+ Add NPC</button>
     <button id="clear-npcs-btn">Clear NPCs</button>
@@ -335,6 +369,12 @@
 
   <div id="map-container">
     <div id="grid-overlay" class="hex"></div>
+    <svg id="ruler-svg">
+      <line id="ruler-line" x1="0" y1="0" x2="0" y2="0" stroke="#ffd166" stroke-width="3" stroke-dasharray="8 6" stroke-linecap="round" style="display:none;" />
+      <circle id="ruler-start-dot" cx="0" cy="0" r="5" fill="#ffd166" style="display:none;" />
+      <circle id="ruler-end-dot" cx="0" cy="0" r="5" fill="#ffd166" style="display:none;" />
+    </svg>
+    <div id="ruler-label">0 ft</div>
   </div>
 
   <div id="dice-overlay">
@@ -412,11 +452,37 @@
       mapContainer.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
     }
 
+    // --- RULER / DISTANCE MEASURE STATE ---
+    const rulerBtn = document.getElementById('ruler-btn');
+    const rulerLine = document.getElementById('ruler-line');
+    const rulerStartDot = document.getElementById('ruler-start-dot');
+    const rulerEndDot = document.getElementById('ruler-end-dot');
+    const rulerLabel = document.getElementById('ruler-label');
+    let rulerEnabled = false;
+    let isMeasuring = false;
+    let rulerStartX = 0;
+    let rulerStartY = 0;
+
+    function hideRuler() {
+      rulerLine.style.display = 'none';
+      rulerStartDot.style.display = 'none';
+      rulerEndDot.style.display = 'none';
+      rulerLabel.style.display = 'none';
+    }
+
     panZoomBtn.addEventListener('click', () => {
       panZoomEnabled = !panZoomEnabled;
       panZoomBtn.textContent = panZoomEnabled ? 'Pan/Zoom: On' : 'Pan/Zoom: Off';
       panZoomBtn.classList.toggle('active', panZoomEnabled);
       mapContainer.classList.toggle('pan-mode', panZoomEnabled);
+
+      if (panZoomEnabled && rulerEnabled) {
+        rulerEnabled = false;
+        rulerBtn.textContent = 'Ruler: Off';
+        rulerBtn.classList.remove('active');
+        mapContainer.classList.remove('ruler-mode');
+        hideRuler();
+      }
     });
 
     resetViewBtn.addEventListener('click', () => {
@@ -426,22 +492,88 @@
       applyCameraTransform();
     });
 
+    rulerBtn.addEventListener('click', () => {
+      rulerEnabled = !rulerEnabled;
+      rulerBtn.textContent = rulerEnabled ? 'Ruler: On' : 'Ruler: Off';
+      rulerBtn.classList.toggle('active', rulerEnabled);
+      mapContainer.classList.toggle('ruler-mode', rulerEnabled);
+
+      if (rulerEnabled && panZoomEnabled) {
+        panZoomEnabled = false;
+        panZoomBtn.textContent = 'Pan/Zoom: Off';
+        panZoomBtn.classList.remove('active');
+        mapContainer.classList.remove('pan-mode');
+      }
+      if (!rulerEnabled) hideRuler();
+    });
+
     window.addEventListener('pointerdown', (e) => {
-      if (!panZoomEnabled || e.target.closest('#toolbar') || e.target.closest('#dice-builder-modal')) return;
-      isPanning = true;
-      startMouseX = e.clientX - panX;
-      startMouseY = e.clientY - panY;
+      if (e.target.closest('#toolbar') || e.target.closest('#dice-builder-modal')) return;
+
+      if (rulerEnabled) {
+        const rect = mapContainer.getBoundingClientRect();
+        rulerStartX = (e.clientX - rect.left) / scale;
+        rulerStartY = (e.clientY - rect.top) / scale;
+        isMeasuring = true;
+
+        rulerLine.setAttribute('x1', rulerStartX);
+        rulerLine.setAttribute('y1', rulerStartY);
+        rulerLine.setAttribute('x2', rulerStartX);
+        rulerLine.setAttribute('y2', rulerStartY);
+        rulerStartDot.setAttribute('cx', rulerStartX);
+        rulerStartDot.setAttribute('cy', rulerStartY);
+        rulerEndDot.setAttribute('cx', rulerStartX);
+        rulerEndDot.setAttribute('cy', rulerStartY);
+
+        rulerLine.style.display = 'block';
+        rulerStartDot.style.display = 'block';
+        rulerEndDot.style.display = 'block';
+        rulerLabel.style.display = 'block';
+        rulerLabel.textContent = '0 ft';
+        rulerLabel.style.left = `${rulerStartX}px`;
+        rulerLabel.style.top = `${rulerStartY}px`;
+        return;
+      }
+
+      if (panZoomEnabled) {
+        isPanning = true;
+        startMouseX = e.clientX - panX;
+        startMouseY = e.clientY - panY;
+      }
     });
 
     window.addEventListener('pointermove', (e) => {
-      if (!isPanning) return;
-      panX = e.clientX - startMouseX;
-      panY = e.clientY - startMouseY;
-      applyCameraTransform();
+      if (isMeasuring) {
+        const rect = mapContainer.getBoundingClientRect();
+        const endX = (e.clientX - rect.left) / scale;
+        const endY = (e.clientY - rect.top) / scale;
+
+        rulerLine.setAttribute('x2', endX);
+        rulerLine.setAttribute('y2', endY);
+        rulerEndDot.setAttribute('cx', endX);
+        rulerEndDot.setAttribute('cy', endY);
+
+        const pixelDist = Math.hypot(endX - rulerStartX, endY - rulerStartY);
+        const gridSizePx = Number(gridSizeSlider.value) || 90;
+        const cellSpanPx = currentGridMode === 'hex' ? gridSizePx * 0.57735 : gridSizePx;
+        const feet = Math.round((pixelDist / cellSpanPx) * 5);
+
+        rulerLabel.textContent = `${feet} ft`;
+        rulerLabel.style.left = `${(rulerStartX + endX) / 2}px`;
+        rulerLabel.style.top = `${(rulerStartY + endY) / 2}px`;
+        return;
+      }
+
+      if (isPanning) {
+        panX = e.clientX - startMouseX;
+        panY = e.clientY - startMouseY;
+        applyCameraTransform();
+      }
     });
 
     window.addEventListener('pointerup', () => {
       isPanning = false;
+      isMeasuring = false;
     });
 
     window.addEventListener('wheel', (e) => {
@@ -729,7 +861,7 @@
 
     function makeDraggable(el, id) {
       el.addEventListener('pointerdown', (e) => {
-        if (panZoomEnabled || e.target.classList.contains('delete-btn')) return;
+        if (panZoomEnabled || rulerEnabled || e.target.classList.contains('delete-btn')) return;
         e.preventDefault();
         el.classList.add('dragging');
         el.setPointerCapture(e.pointerId);

@@ -47,6 +47,7 @@
     #reset-btn { background: #495057 !important; }
     #roll-d20-btn { background: #7209b7 !important; }
     #roll-d100-btn { background: #f77f00 !important; }
+    #custom-roll-btn { background: #9b5de5 !important; }
 
     #map-select {
       background: #2b2d42;
@@ -218,6 +219,10 @@
       border-radius: 50%;
       background: linear-gradient(145deg, #f77f00, #d62828);
     }
+    #dice-shape.custom {
+      border-radius: 16px;
+      background: linear-gradient(145deg, #9b5de5, #4361ee);
+    }
     #dice-shape.rolling {
       animation: diceSpin 0.14s linear infinite;
     }
@@ -238,11 +243,61 @@
       font-size: 14px;
       font-weight: 600;
       border: 1px solid rgba(255,255,255,0.2);
+      text-align: center;
+      max-width: 90vw;
     }
     @keyframes diceSpin {
       0%   { transform: rotate(0deg) scale(1.05); }
       50%  { transform: rotate(180deg) scale(0.95); }
       100% { transform: rotate(360deg) scale(1.05); }
+    }
+
+    /* --- CUSTOM MULTI-DICE BUILDER MODAL --- */
+    #dice-builder-modal {
+      position: fixed;
+      top: 60px;
+      left: 10px;
+      z-index: 400;
+      background: rgba(20, 20, 28, 0.96);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 10px;
+      padding: 12px;
+      width: 280px;
+      color: #fff;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7);
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 13px;
+    }
+    #dice-builder-modal.open { display: flex; }
+
+    .builder-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .builder-row input[type="number"],
+    .builder-row select {
+      background: #2b2d42;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 4px;
+      padding: 5px 6px;
+      font-size: 13px;
+      user-select: text;
+    }
+    .builder-row input[type="number"] { width: 60px; }
+
+    #dice-pool-display {
+      background: #14141b;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 6px;
+      padding: 6px 8px;
+      min-height: 28px;
+      font-family: monospace;
+      font-size: 13px;
+      color: #ffd166;
     }
   </style>
 </head>
@@ -274,6 +329,7 @@
     <button id="reset-btn">Reset Party</button>
     <button id="roll-d20-btn">Roll d20</button>
     <button id="roll-d100-btn">Roll d100</button>
+    <button id="custom-roll-btn">Custom Roll</button>
     <span id="status">Loading...</span>
   </div>
 
@@ -284,6 +340,37 @@
   <div id="dice-overlay">
     <div id="dice-shape" class="d20">20</div>
     <div id="dice-meta">Roll result</div>
+  </div>
+
+  <div id="dice-builder-modal">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <strong>Custom Dice Roller</strong>
+      <button id="close-builder-btn" style="background:none; border:none; color:#aaa; cursor:pointer; font-size:16px;">×</button>
+    </div>
+
+    <div class="builder-row">
+      <input type="number" id="custom-dice-count" min="1" max="50" value="1" />
+      <select id="custom-dice-sides">
+        <option value="4">d4</option>
+        <option value="6" selected>d6</option>
+        <option value="8">d8</option>
+        <option value="10">d10</option>
+        <option value="12">d12</option>
+        <option value="20">d20</option>
+        <option value="100">d100</option>
+      </select>
+      <button id="add-dice-group-btn" style="background:#3a86ff; color:#fff; border:none; padding:5px 10px; border-radius:4px; cursor:pointer;">+ Add</button>
+    </div>
+
+    <div id="dice-pool-display">Pool: (empty)</div>
+
+    <div class="builder-row">
+      <label for="custom-dice-bonus">Bonus:</label>
+      <input type="number" id="custom-dice-bonus" value="0" />
+      <button id="clear-pool-btn" style="background:#495057; color:#fff; border:none; padding:5px 10px; border-radius:4px; cursor:pointer; margin-left:auto;">Clear</button>
+    </div>
+
+    <button id="roll-custom-pool-btn" style="background:#06d6a0; color:#111; font-weight:bold; border:none; padding:8px; border-radius:6px; cursor:pointer;">Roll Total</button>
   </div>
 
   <script type="module">
@@ -300,10 +387,10 @@
 
     // --- 5 PERMANENT TOKENS ---
     const defaultTokens = {
-      p1: { name: 'Grunk', x: 150, y: 150, color: '#2b9348', locked: true },
-      p2: { name: 'Dagger', x: 150, y: 230, color: '#3a86ff', locked: true },
-      p3: { name: 'Hartford', x: 150, y: 310, color: '#8338ec', locked: true },
-      p4: { name: 'Crevel', x: 150, y: 390, color: '#fb8500', locked: true },
+      p1: { name: 'Player 1', x: 150, y: 150, color: '#2b9348', locked: true },
+      p2: { name: 'Player 2', x: 150, y: 230, color: '#3a86ff', locked: true },
+      p3: { name: 'Player 3', x: 150, y: 310, color: '#8338ec', locked: true },
+      p4: { name: 'Player 4', x: 150, y: 390, color: '#fb8500', locked: true },
       p5: { name: 'Player 5', x: 150, y: 470, color: '#0096c7', locked: true }
     };
 
@@ -340,7 +427,7 @@
     });
 
     window.addEventListener('pointerdown', (e) => {
-      if (!panZoomEnabled || e.target.closest('#toolbar')) return;
+      if (!panZoomEnabled || e.target.closest('#toolbar') || e.target.closest('#dice-builder-modal')) return;
       isPanning = true;
       startMouseX = e.clientX - panX;
       startMouseY = e.clientY - panY;
@@ -358,7 +445,7 @@
     });
 
     window.addEventListener('wheel', (e) => {
-      if (!panZoomEnabled || e.target.closest('#toolbar')) return;
+      if (!panZoomEnabled || e.target.closest('#toolbar') || e.target.closest('#dice-builder-modal')) return;
       e.preventDefault();
 
       const zoomFactor = e.deltaY < 0 ? 1.12 : 0.89;
@@ -672,7 +759,7 @@
       });
     }
 
-    // --- SYNCED VISUAL DICE ROLLER (d20 & d100) ---
+    // --- SYNCED VISUAL DICE ROLLER (d20, d100 & Custom Multi-Dice) ---
     const diceOverlay = document.getElementById('dice-overlay');
     const diceShape = document.getElementById('dice-shape');
     const diceMeta = document.getElementById('dice-meta');
@@ -685,8 +772,10 @@
       clearInterval(rollInterval);
       clearTimeout(hideDiceTimer);
 
-      diceShape.className = `d${sides} rolling`;
-      diceMeta.textContent = `${roller} rolling d${sides}...`;
+      diceShape.className = rollData.type === 'custom' ? 'custom rolling' : `d${sides} rolling`;
+      diceMeta.textContent = rollData.type === 'custom'
+        ? `${roller} rolling custom dice...`
+        : `${roller} rolling d${sides}...`;
       diceOverlay.classList.add('show');
 
       rollInterval = setInterval(() => {
@@ -698,7 +787,9 @@
         diceShape.classList.remove('rolling');
         diceShape.textContent = result;
 
-        if (sides === 20 && result === 20) {
+        if (rollData.type === 'custom') {
+          diceMeta.textContent = `${roller}: ${rollData.breakdown} = ${result}`;
+        } else if (sides === 20 && result === 20) {
           diceShape.classList.add('nat20');
           diceMeta.textContent = `${roller} rolled a NAT 20!`;
         } else if (sides === 20 && result === 1) {
@@ -748,6 +839,86 @@
 
     document.getElementById('roll-d20-btn').addEventListener('click', () => triggerRoll(20));
     document.getElementById('roll-d100-btn').addEventListener('click', () => triggerRoll(100));
+
+    // --- CUSTOM MULTI-DICE BUILDER ---
+    const customRollBtn = document.getElementById('custom-roll-btn');
+    const builderModal = document.getElementById('dice-builder-modal');
+    const poolDisplay = document.getElementById('dice-pool-display');
+    const bonusInput = document.getElementById('custom-dice-bonus');
+
+    let dicePool = [];
+
+    function updatePoolDisplay() {
+      if (dicePool.length === 0) {
+        poolDisplay.textContent = 'Pool: (empty)';
+        return;
+      }
+      const parts = dicePool.map((g) => `${g.count}d${g.sides}`);
+      const bonus = parseInt(bonusInput.value, 10) || 0;
+      const bonusText = bonus > 0 ? ` + ${bonus}` : bonus < 0 ? ` - ${Math.abs(bonus)}` : '';
+      poolDisplay.textContent = `${parts.join(' + ')}${bonusText}`;
+    }
+
+    customRollBtn.addEventListener('click', () => {
+      builderModal.classList.toggle('open');
+    });
+    document.getElementById('close-builder-btn').addEventListener('click', () => {
+      builderModal.classList.remove('open');
+    });
+    document.getElementById('add-dice-group-btn').addEventListener('click', () => {
+      const count = Math.max(1, parseInt(document.getElementById('custom-dice-count').value, 10) || 1);
+      const sides = parseInt(document.getElementById('custom-dice-sides').value, 10);
+      dicePool.push({ count, sides });
+      updatePoolDisplay();
+    });
+    bonusInput.addEventListener('input', updatePoolDisplay);
+    document.getElementById('clear-pool-btn').addEventListener('click', () => {
+      dicePool = [];
+      bonusInput.value = 0;
+      updatePoolDisplay();
+    });
+
+    document.getElementById('roll-custom-pool-btn').addEventListener('click', () => {
+      const activePool = dicePool.length > 0
+        ? dicePool
+        : [{
+            count: Math.max(1, parseInt(document.getElementById('custom-dice-count').value, 10) || 1),
+            sides: parseInt(document.getElementById('custom-dice-sides').value, 10)
+          }];
+
+      const bonus = parseInt(bonusInput.value, 10) || 0;
+      let total = bonus;
+      const breakdownParts = [];
+
+      activePool.forEach((group) => {
+        const rolls = [];
+        for (let i = 0; i < group.count; i++) {
+          const r = Math.floor(Math.random() * group.sides) + 1;
+          rolls.push(r);
+          total += r;
+        }
+        breakdownParts.push(`${group.count}d${group.sides}[${rolls.join(',')}]`);
+      });
+
+      if (bonus > 0) breakdownParts.push(`+${bonus}`);
+      if (bonus < 0) breakdownParts.push(`${bonus}`);
+
+      const roller = localStorage.getItem('vttPlayerName') || 'DM / Player';
+      const rollData = {
+        id: Date.now(),
+        type: 'custom',
+        sides: 100,
+        result: total,
+        breakdown: breakdownParts.join(' + ').replace(' + -', ' - '),
+        roller
+      };
+
+      if (diceRef) {
+        set(diceRef, rollData);
+      } else {
+        playDiceAnimation(rollData);
+      }
+    });
   </script>
 </body>
 </html>

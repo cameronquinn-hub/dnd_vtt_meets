@@ -52,6 +52,42 @@
     #roll-d100-btn { background: #f77f00 !important; }
     #custom-roll-btn { background: #9b5de5 !important; }
 
+    /* --- TOOLBAR DROPDOWNS --- */
+    .dropdown {
+      position: relative;
+      display: inline-block;
+    }
+    .dropdown-toggle {
+      background: #2b2d42 !important;
+      border: 1px solid rgba(255, 255, 255, 0.25) !important;
+    }
+    .dropdown-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      z-index: 250;
+      background: rgba(20, 20, 28, 0.98);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 8px;
+      padding: 8px;
+      min-width: 175px;
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.75);
+    }
+    .dropdown-menu.open {
+      display: flex;
+    }
+    .dropdown-menu button {
+      width: 100%;
+      text-align: left;
+    }
+    .dropdown-menu #grid-size-label {
+      padding: 4px 2px;
+      justify-content: space-between;
+    }
+
     #map-select {
       background: #2b2d42;
       color: #fff;
@@ -409,23 +445,44 @@
     <button id="upload-map-btn">Upload Map</button>
     <input type="file" id="map-file-input" accept="image/*" style="display: none;" />
 
-    <button id="grid-toggle-btn">Grid: Hex</button>
-    <label id="grid-size-label">
-      Size:
-      <input type="range" id="grid-size-slider" min="30" max="160" value="90" />
-    </label>
+    <!-- Map Tools Dropdown -->
+    <div class="dropdown">
+      <button type="button" class="dropdown-toggle">Map Tools ▾</button>
+      <div class="dropdown-menu">
+        <button id="grid-toggle-btn">Grid: Hex</button>
+        <label id="grid-size-label">
+          Size:
+          <input type="range" id="grid-size-slider" min="30" max="160" value="90" />
+        </label>
+        <button id="pan-zoom-btn">Pan/Zoom: Off</button>
+        <button id="reset-view-btn">Reset View</button>
+        <button id="ruler-btn">Ruler: Off</button>
+      </div>
+    </div>
 
-    <button id="pan-zoom-btn">Pan/Zoom: Off</button>
-    <button id="reset-view-btn">Reset View</button>
-    <button id="ruler-btn">Ruler: Off</button>
+    <!-- Party Tools Dropdown -->
+    <div class="dropdown">
+      <button type="button" class="dropdown-toggle">Party Tools ▾</button>
+      <div class="dropdown-menu">
+        <button id="party-config-btn">Party Config</button>
+        <button id="reset-btn">Reset Party</button>
+        <button id="clear-npcs-btn">Clear NPCs</button>
+      </div>
+    </div>
 
+    <!-- Kept directly on the toolbar -->
     <button id="add-npc-btn">+ Add NPC</button>
-    <button id="clear-npcs-btn">Clear NPCs</button>
-    <button id="reset-btn">Reset Party</button>
-    <button id="party-config-btn">Party Config</button>
     <button id="roll-d20-btn">Roll d20</button>
-    <button id="roll-d100-btn">Roll d100</button>
-    <button id="custom-roll-btn">Custom Roll</button>
+
+    <!-- Dice Tools Dropdown -->
+    <div class="dropdown">
+      <button type="button" class="dropdown-toggle">Dice Tools ▾</button>
+      <div class="dropdown-menu">
+        <button id="roll-d100-btn">Roll d100</button>
+        <button id="custom-roll-btn">Custom Roll</button>
+      </div>
+    </div>
+
     <span id="status">Loading...</span>
   </div>
 
@@ -495,6 +552,25 @@
     const gridSizeSlider = document.getElementById('grid-size-slider');
     const fileInput = document.getElementById('map-file-input');
     const statusEl = document.getElementById('status');
+
+    // --- TOOLBAR DROPDOWN MENUS ---
+    document.querySelectorAll('.dropdown-toggle').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const menu = btn.nextElementSibling;
+        const isOpen = menu.classList.contains('open');
+        document.querySelectorAll('.dropdown-menu.open').forEach((m) => m.classList.remove('open'));
+        if (!isOpen) menu.classList.add('open');
+      });
+    });
+
+    document.querySelectorAll('.dropdown-menu').forEach((menu) => {
+      menu.addEventListener('click', (e) => e.stopPropagation());
+    });
+
+    window.addEventListener('click', () => {
+      document.querySelectorAll('.dropdown-menu.open').forEach((m) => m.classList.remove('open'));
+    });
 
     // --- DEFAULT STARTING PARTY (used only if Firebase is empty or offline) ---
     const defaultTokens = {
@@ -832,7 +908,6 @@
     const addPlayerBtn = document.getElementById('add-player-btn');
     const paletteColors = ['#2b9348', '#3a86ff', '#8338ec', '#fb8500', '#0096c7', '#e63946', '#ff006e', '#06d6a0'];
 
-    // Line up whichever locked player tokens are currently in the party
     document.getElementById('reset-btn').addEventListener('click', () => {
       const updates = {};
       let index = 0;
@@ -974,6 +1049,7 @@
     partyConfigBtn.addEventListener('click', () => {
       partyConfigModal.classList.toggle('open');
       if (partyConfigModal.classList.contains('open')) renderPartyConfig();
+      document.querySelectorAll('.dropdown-menu.open').forEach((m) => m.classList.remove('open'));
     });
     closePartyConfigBtn.addEventListener('click', () => {
       partyConfigModal.classList.remove('open');
@@ -1151,6 +1227,7 @@
 
     customRollBtn.addEventListener('click', () => {
       builderModal.classList.toggle('open');
+      document.querySelectorAll('.dropdown-menu.open').forEach((m) => m.classList.remove('open'));
     });
     document.getElementById('close-builder-btn').addEventListener('click', () => {
       builderModal.classList.remove('open');

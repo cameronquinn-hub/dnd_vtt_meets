@@ -49,6 +49,8 @@
     #reset-btn { background: #495057 !important; }
     #party-config-btn { background: #2a9d8f !important; }
     #roll-d20-btn { background: #7209b7 !important; }
+    #roll-adv-btn { background: #2b9348 !important; }
+    #roll-dis-btn { background: #d90429 !important; }
     #roll-d100-btn { background: #f77f00 !important; }
     #custom-roll-btn { background: #9b5de5 !important; }
 
@@ -305,6 +307,46 @@
       background: linear-gradient(145deg, #d90429, #6a040f);
       filter: drop-shadow(0 0 18px #d90429);
     }
+
+    /* --- DUAL DICE (ADVANTAGE / DISADVANTAGE) --- */
+    #dice-dual-row {
+      display: none;
+      gap: 18px;
+      align-items: center;
+      justify-content: center;
+    }
+    #dice-dual-row.show {
+      display: flex;
+    }
+    .dice-dual-die {
+      width: 100px;
+      height: 100px;
+      clip-path: polygon(50% 0%, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%);
+      background: linear-gradient(145deg, #7209b7, #3a0ca3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 38px;
+      font-weight: 900;
+      color: #fff;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75);
+    }
+    .dice-dual-die.rolling {
+      animation: diceSpin 0.14s linear infinite;
+    }
+    .dice-dual-die.kept {
+      background: linear-gradient(145deg, #38b000, #007200);
+      color: #fff;
+      filter: drop-shadow(0 0 16px #7ae582);
+    }
+    .dice-dual-die.ignored {
+      background: linear-gradient(145deg, #d90429, #6a040f);
+      color: #ffd6d6;
+      opacity: 0.72;
+      transform: scale(0.9);
+      filter: drop-shadow(0 0 12px #d90429);
+    }
+
     #dice-meta {
       background: rgba(15, 15, 20, 0.9);
       color: #fff;
@@ -478,6 +520,8 @@
     <div class="dropdown">
       <button type="button" class="dropdown-toggle">Dice Tools ▾</button>
       <div class="dropdown-menu">
+        <button id="roll-adv-btn">Roll Advantage</button>
+        <button id="roll-dis-btn">Roll Disadvantage</button>
         <button id="roll-d100-btn">Roll d100</button>
         <button id="custom-roll-btn">Custom Roll</button>
       </div>
@@ -498,6 +542,10 @@
 
   <div id="dice-overlay">
     <div id="dice-shape" class="d20">20</div>
+    <div id="dice-dual-row">
+      <div id="dice-die-1" class="dice-dual-die">20</div>
+      <div id="dice-die-2" class="dice-dual-die">1</div>
+    </div>
     <div id="dice-meta">Roll result</div>
   </div>
 
@@ -1125,21 +1173,63 @@
       if (db) update(ref(db, `tokens/${id}`), newPlayer);
     });
 
-    // --- SYNCED VISUAL DICE ROLLER (d20, d100 & Custom Multi-Dice) ---
+    // --- SYNCED VISUAL DICE ROLLER (d20, Adv/Dis, d100 & Custom Multi-Dice) ---
     const diceOverlay = document.getElementById('dice-overlay');
     const diceShape = document.getElementById('dice-shape');
     const diceMeta = document.getElementById('dice-meta');
+    const diceDualRow = document.getElementById('dice-dual-row');
+    const diceDie1 = document.getElementById('dice-die-1');
+    const diceDie2 = document.getElementById('dice-die-2');
     let hideDiceTimer = null;
     let rollInterval = null;
     let lastSeenRollId = null;
 
     function playDiceAnimation(rollData) {
-      const { sides, result, roller } = rollData;
+      const { sides, result, roller, type } = rollData;
       clearInterval(rollInterval);
       clearTimeout(hideDiceTimer);
 
-      diceShape.className = rollData.type === 'custom' ? 'custom rolling' : `d${sides} rolling`;
-      diceMeta.textContent = rollData.type === 'custom'
+      const isDual = type === 'advantage' || type === 'disadvantage';
+
+      if (isDual) {
+        diceShape.style.display = 'none';
+        diceDualRow.classList.add('show');
+        diceDie1.className = 'dice-dual-die rolling';
+        diceDie2.className = 'dice-dual-die rolling';
+        diceMeta.textContent = `${roller} rolling with ${type}...`;
+        diceOverlay.classList.add('show');
+
+        rollInterval = setInterval(() => {
+          diceDie1.textContent = Math.floor(Math.random() * 20) + 1;
+          diceDie2.textContent = Math.floor(Math.random() * 20) + 1;
+        }, 60);
+
+        setTimeout(() => {
+          clearInterval(rollInterval);
+          const [r1, r2] = rollData.rolls;
+          diceDie1.textContent = r1;
+          diceDie2.textContent = r2;
+          diceDie1.classList.remove('rolling');
+          diceDie2.classList.remove('rolling');
+
+          const keepFirst = type === 'advantage' ? r1 >= r2 : r1 <= r2;
+          diceDie1.classList.add(keepFirst ? 'kept' : 'ignored');
+          diceDie2.classList.add(keepFirst ? 'ignored' : 'kept');
+
+          const label = type === 'advantage' ? 'Advantage' : 'Disadvantage';
+          diceMeta.textContent = `${roller} (${label}): ${result} [rolled ${r1}, ${r2}]`;
+
+          hideDiceTimer = setTimeout(() => {
+            diceOverlay.classList.remove('show');
+          }, 4000);
+        }, 850);
+        return;
+      }
+
+      diceDualRow.classList.remove('show');
+      diceShape.style.display = 'flex';
+      diceShape.className = type === 'custom' ? 'custom rolling' : `d${sides} rolling`;
+      diceMeta.textContent = type === 'custom'
         ? `${roller} rolling custom dice...`
         : `${roller} rolling d${sides}...`;
       diceOverlay.classList.add('show');
@@ -1153,7 +1243,7 @@
         diceShape.classList.remove('rolling');
         diceShape.textContent = result;
 
-        if (rollData.type === 'custom') {
+        if (type === 'custom') {
           diceMeta.textContent = `${roller}: ${rollData.breakdown} = ${result}`;
         } else if (sides === 20 && result === 20) {
           diceShape.classList.add('nat20');
@@ -1188,6 +1278,28 @@
       }
     }
 
+    function triggerAdvDis(type) {
+      const r1 = Math.floor(Math.random() * 20) + 1;
+      const r2 = Math.floor(Math.random() * 20) + 1;
+      const result = type === 'advantage' ? Math.max(r1, r2) : Math.min(r1, r2);
+      const roller = localStorage.getItem('vttPlayerName') || 'DM / Player';
+      const rollData = {
+        id: Date.now(),
+        type,
+        sides: 20,
+        rolls: [r1, r2],
+        result,
+        roller
+      };
+
+      document.querySelectorAll('.dropdown-menu.open').forEach((m) => m.classList.remove('open'));
+      if (diceRef) {
+        set(diceRef, rollData);
+      } else {
+        playDiceAnimation(rollData);
+      }
+    }
+
     if (diceRef) {
       onValue(diceRef, (snapshot) => {
         const data = snapshot.val();
@@ -1204,6 +1316,8 @@
     }
 
     document.getElementById('roll-d20-btn').addEventListener('click', () => triggerRoll(20));
+    document.getElementById('roll-adv-btn').addEventListener('click', () => triggerAdvDis('advantage'));
+    document.getElementById('roll-dis-btn').addEventListener('click', () => triggerAdvDis('disadvantage'));
     document.getElementById('roll-d100-btn').addEventListener('click', () => triggerRoll(100));
 
     // --- CUSTOM MULTI-DICE BUILDER ---

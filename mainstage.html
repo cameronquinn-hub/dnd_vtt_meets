@@ -684,7 +684,7 @@
     };
 
     let currentTokensData = { ...defaultTokens };
-    let db = null, tokensRef = null, mapRef = null, gridRef = null, gridSizeRef = null, diceRef = null, cameraRef = null;
+    let db = null, tokensRef = null, mapRef = null, gridRef = null, gridSizeRef = null, diceRef = null, cameraRef = null, riggedD20Ref = null;
 
     // --- PAN & ZOOM CAMERA STATE ---
     const panZoomBtn = document.getElementById('pan-zoom-btn');
@@ -927,6 +927,7 @@
       gridSizeRef = ref(db, 'gridSize');
       diceRef = ref(db, 'lastRoll');
       cameraRef = ref(db, 'camera');
+      riggedD20Ref = ref(db, 'riggedD20');
       statusEl.textContent = 'Synced';
       statusEl.style.color = '#7ae582';
     } catch (err) {
@@ -1391,8 +1392,48 @@
       }, 850);
     }
 
+    // --- HIDDEN D20 OVERRIDE (w,w,s,s,a,d,a,d = 20 | a,d,a,d,a,d,a,d = 1) ---
+    let pendingD20Override = null;
+    let keyBuffer = [];
+    const critSeq = 'wwssadad';
+    const failSeq = 'adadadad';
+
+    if (riggedD20Ref) {
+      onValue(riggedD20Ref, (snapshot) => {
+        pendingD20Override = snapshot.val();
+      });
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+
+      const key = e.key.toLowerCase();
+      if (!['w', 'a', 's', 'd'].includes(key)) return;
+
+      keyBuffer.push(key);
+      if (keyBuffer.length > 8) keyBuffer.shift();
+      const recent = keyBuffer.join('');
+
+      if (recent === critSeq) {
+        pendingD20Override = 20;
+        keyBuffer = [];
+        if (riggedD20Ref) set(riggedD20Ref, 20);
+      } else if (recent === failSeq) {
+        pendingD20Override = 1;
+        keyBuffer = [];
+        if (riggedD20Ref) set(riggedD20Ref, 1);
+      }
+    });
+
     function triggerRoll(sides) {
-      const result = Math.floor(Math.random() * sides) + 1;
+      let result = Math.floor(Math.random() * sides) + 1;
+
+      if (sides === 20 && (pendingD20Override === 20 || pendingD20Override === 1)) {
+        result = pendingD20Override;
+        pendingD20Override = null;
+        if (riggedD20Ref) set(riggedD20Ref, null);
+      }
+
       const roller = localStorage.getItem('vttPlayerName') || 'DM / Player';
       const rollData = {
         id: Date.now(),

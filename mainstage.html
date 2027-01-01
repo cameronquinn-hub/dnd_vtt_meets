@@ -153,16 +153,31 @@
       margin-left: 4px;
     }
 
+    /* --- VIEWPORT & SHRINK-WRAPPED MAP CONTAINER --- */
+    #map-viewport {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      background: #111;
+    }
     #map-container {
       position: relative;
-      width: 100%;
-      height: 100%;
-      background-image: url('hawkhaven.jpg');
-      background-size: contain;
-      background-repeat: no-repeat;
-      background-position: center top;
+      display: inline-block;
       transform-origin: 0 0;
       will-change: transform;
+      line-height: 0;
+    }
+    #map-image {
+      display: block;
+      max-width: 100vw;
+      max-height: 100vh;
+      width: auto;
+      height: auto;
+      pointer-events: none;
+      -webkit-user-drag: none;
     }
     #map-container.pan-mode {
       cursor: grab;
@@ -180,7 +195,7 @@
       pointer-events: none;
     }
 
-    #map-container.drag-over::after {
+    #map-viewport.drag-over::after {
       content: "Drop battlemap image here to upload";
       position: fixed;
       inset: 0;
@@ -234,6 +249,7 @@
       border-radius: 12px;
       font-size: 13px;
       font-weight: bold;
+      line-height: 1.2;
       pointer-events: none;
       transform: translate(-50%, -140%);
       z-index: 45;
@@ -243,14 +259,15 @@
 
     .token {
       position: absolute;
-      width: 54px;
-      height: 54px;
+      width: 48px;
+      height: 48px;
       border-radius: 50%;
       display: flex;
       align-items: center;
       justify-content: center;
       font-weight: bold;
       font-size: 11px;
+      line-height: 1.1;
       color: #fff;
       border: 3px solid #fff;
       box-shadow: 0 4px 10px rgba(0,0,0,0.6);
@@ -630,14 +647,17 @@
     <span id="status">Loading...</span>
   </div>
 
-  <div id="map-container">
-    <div id="grid-overlay" class="hex"></div>
-    <svg id="ruler-svg">
-      <line id="ruler-line" x1="0" y1="0" x2="0" y2="0" stroke="#ffd166" stroke-width="3" stroke-dasharray="8 6" stroke-linecap="round" style="display:none;" />
-      <circle id="ruler-start-dot" cx="0" cy="0" r="5" fill="#ffd166" style="display:none;" />
-      <circle id="ruler-end-dot" cx="0" cy="0" r="5" fill="#ffd166" style="display:none;" />
-    </svg>
-    <div id="ruler-label">0 ft</div>
+  <div id="map-viewport">
+    <div id="map-container">
+      <img id="map-image" src="hawkhaven.jpg" alt="Battlemap" />
+      <div id="grid-overlay" class="hex"></div>
+      <svg id="ruler-svg">
+        <line id="ruler-line" x1="0" y1="0" x2="0" y2="0" stroke="#ffd166" stroke-width="3" stroke-dasharray="8 6" stroke-linecap="round" style="display:none;" />
+        <circle id="ruler-start-dot" cx="0" cy="0" r="5" fill="#ffd166" style="display:none;" />
+        <circle id="ruler-end-dot" cx="0" cy="0" r="5" fill="#ffd166" style="display:none;" />
+      </svg>
+      <div id="ruler-label">0 ft</div>
+    </div>
   </div>
 
   <div id="dice-overlay">
@@ -701,7 +721,9 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import { getDatabase, ref, onValue, set, update, remove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
+    const mapViewport = document.getElementById('map-viewport');
     const mapContainer = document.getElementById('map-container');
+    const mapImage = document.getElementById('map-image');
     const mapSelect = document.getElementById('map-select');
     const gridOverlay = document.getElementById('grid-overlay');
     const gridToggleBtn = document.getElementById('grid-toggle-btn');
@@ -743,13 +765,13 @@
       document.querySelectorAll('.dropdown-menu.open').forEach((m) => m.classList.remove('open'));
     });
 
-    // --- DEFAULT STARTING PARTY (used only if Firebase is empty or offline) ---
+    // --- DEFAULT STARTING PARTY (normalized 0–100% coordinates) ---
     const defaultTokens = {
-      p1: { name: 'Player 1', x: 150, y: 150, color: '#2b9348', locked: true },
-      p2: { name: 'Player 2', x: 150, y: 230, color: '#3a86ff', locked: true },
-      p3: { name: 'Player 3', x: 150, y: 310, color: '#8338ec', locked: true },
-      p4: { name: 'Player 4', x: 150, y: 390, color: '#fb8500', locked: true },
-      p5: { name: 'Player 5', x: 150, y: 470, color: '#0096c7', locked: true }
+      p1: { name: 'Player 1', x: 10, y: 18, color: '#2b9348', locked: true },
+      p2: { name: 'Player 2', x: 10, y: 28, color: '#3a86ff', locked: true },
+      p3: { name: 'Player 3', x: 10, y: 38, color: '#8338ec', locked: true },
+      p4: { name: 'Player 4', x: 10, y: 48, color: '#fb8500', locked: true },
+      p5: { name: 'Player 5', x: 10, y: 58, color: '#0096c7', locked: true }
     };
 
     let currentTokensData = { ...defaultTokens };
@@ -791,7 +813,7 @@
       }
     }
 
-    // --- RULER / DISTANCE MEASURE STATE ---
+    // --- RULER / DISTANCE MEASURE STATE (PERCENTAGE-BASED) ---
     const rulerBtn = document.getElementById('ruler-btn');
     const rulerLine = document.getElementById('ruler-line');
     const rulerStartDot = document.getElementById('ruler-start-dot');
@@ -799,8 +821,8 @@
     const rulerLabel = document.getElementById('ruler-label');
     let rulerEnabled = false;
     let isMeasuring = false;
-    let rulerStartX = 0;
-    let rulerStartY = 0;
+    let rulerStartXPct = 0;
+    let rulerStartYPct = 0;
 
     function hideRuler() {
       rulerLine.style.display = 'none';
@@ -888,26 +910,26 @@
 
       if (rulerEnabled) {
         const rect = mapContainer.getBoundingClientRect();
-        rulerStartX = (e.clientX - rect.left) / scale;
-        rulerStartY = (e.clientY - rect.top) / scale;
+        rulerStartXPct = ((e.clientX - rect.left) / rect.width) * 100;
+        rulerStartYPct = ((e.clientY - rect.top) / rect.height) * 100;
         isMeasuring = true;
 
-        rulerLine.setAttribute('x1', rulerStartX);
-        rulerLine.setAttribute('y1', rulerStartY);
-        rulerLine.setAttribute('x2', rulerStartX);
-        rulerLine.setAttribute('y2', rulerStartY);
-        rulerStartDot.setAttribute('cx', rulerStartX);
-        rulerStartDot.setAttribute('cy', rulerStartY);
-        rulerEndDot.setAttribute('cx', rulerStartX);
-        rulerEndDot.setAttribute('cy', rulerStartY);
+        rulerLine.setAttribute('x1', `${rulerStartXPct}%`);
+        rulerLine.setAttribute('y1', `${rulerStartYPct}%`);
+        rulerLine.setAttribute('x2', `${rulerStartXPct}%`);
+        rulerLine.setAttribute('y2', `${rulerStartYPct}%`);
+        rulerStartDot.setAttribute('cx', `${rulerStartXPct}%`);
+        rulerStartDot.setAttribute('cy', `${rulerStartYPct}%`);
+        rulerEndDot.setAttribute('cx', `${rulerStartXPct}%`);
+        rulerEndDot.setAttribute('cy', `${rulerStartYPct}%`);
 
         rulerLine.style.display = 'block';
         rulerStartDot.style.display = 'block';
         rulerEndDot.style.display = 'block';
         rulerLabel.style.display = 'block';
         rulerLabel.textContent = '0 ft';
-        rulerLabel.style.left = `${rulerStartX}px`;
-        rulerLabel.style.top = `${rulerStartY}px`;
+        rulerLabel.style.left = `${rulerStartXPct}%`;
+        rulerLabel.style.top = `${rulerStartYPct}%`;
         return;
       }
 
@@ -921,22 +943,27 @@
     window.addEventListener('pointermove', (e) => {
       if (isMeasuring) {
         const rect = mapContainer.getBoundingClientRect();
-        const endX = (e.clientX - rect.left) / scale;
-        const endY = (e.clientY - rect.top) / scale;
+        const endXPct = ((e.clientX - rect.left) / rect.width) * 100;
+        const endYPct = ((e.clientY - rect.top) / rect.height) * 100;
 
-        rulerLine.setAttribute('x2', endX);
-        rulerLine.setAttribute('y2', endY);
-        rulerEndDot.setAttribute('cx', endX);
-        rulerEndDot.setAttribute('cy', endY);
+        rulerLine.setAttribute('x2', `${endXPct}%`);
+        rulerLine.setAttribute('y2', `${endYPct}%`);
+        rulerEndDot.setAttribute('cx', `${endXPct}%`);
+        rulerEndDot.setAttribute('cy', `${endYPct}%`);
 
-        const pixelDist = Math.hypot(endX - rulerStartX, endY - rulerStartY);
+        const unscaledWidth = rect.width / scale;
+        const unscaledHeight = rect.height / scale;
+        const dx = ((endXPct - rulerStartXPct) / 100) * unscaledWidth;
+        const dy = ((endYPct - rulerStartYPct) / 100) * unscaledHeight;
+        const pixelDist = Math.hypot(dx, dy);
+
         const gridSizePx = Number(gridSizeSlider.value) || 90;
         const cellSpanPx = currentGridMode === 'hex' ? gridSizePx * 0.57735 : gridSizePx;
         const feet = Math.round((pixelDist / cellSpanPx) * 5);
 
         rulerLabel.textContent = `${feet} ft`;
-        rulerLabel.style.left = `${(rulerStartX + endX) / 2}px`;
-        rulerLabel.style.top = `${(rulerStartY + endY) / 2}px`;
+        rulerLabel.style.left = `${(rulerStartXPct + endXPct) / 2}%`;
+        rulerLabel.style.top = `${(rulerStartYPct + endYPct) / 2}%`;
         return;
       }
 
@@ -1077,7 +1104,7 @@
       onValue(mapRef, (snapshot) => {
         const mapData = snapshot.val();
         if (mapData) {
-          mapContainer.style.backgroundImage = `url('${mapData}')`;
+          mapImage.src = mapData;
           mapSelect.value = mapData.startsWith('data:image') ? '__custom__' : mapData;
         }
       });
@@ -1085,7 +1112,7 @@
 
     mapSelect.addEventListener('change', (e) => {
       if (e.target.value !== '__custom__') {
-        mapContainer.style.backgroundImage = `url('${e.target.value}')`;
+        mapImage.src = e.target.value;
         if (mapRef) set(mapRef, e.target.value);
       }
     });
@@ -1116,7 +1143,7 @@
           canvas.height = height;
           canvas.getContext('2d').drawImage(img, 0, 0, width, height);
           const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
-          mapContainer.style.backgroundImage = `url('${dataUrl}')`;
+          mapImage.src = dataUrl;
           mapSelect.value = '__custom__';
           if (mapRef) set(mapRef, dataUrl);
         };
@@ -1135,20 +1162,20 @@
 
     window.addEventListener('dragover', (e) => {
       e.preventDefault();
-      mapContainer.classList.add('drag-over');
+      mapViewport.classList.add('drag-over');
     });
     window.addEventListener('dragleave', (e) => {
-      if (e.relatedTarget === null) mapContainer.classList.remove('drag-over');
+      if (e.relatedTarget === null) mapViewport.classList.remove('drag-over');
     });
     window.addEventListener('drop', (e) => {
       e.preventDefault();
-      mapContainer.classList.remove('drag-over');
+      mapViewport.classList.remove('drag-over');
       if (e.dataTransfer.files && e.dataTransfer.files[0]) {
         processAndUploadMap(e.dataTransfer.files[0]);
       }
     });
 
-    // --- TOKENS SYNC ---
+    // --- TOKENS SYNC (PERCENTAGE-BASED) ---
     const partyConfigBtn = document.getElementById('party-config-btn');
     const partyConfigModal = document.getElementById('party-config-modal');
     const closePartyConfigBtn = document.getElementById('close-party-config-btn');
@@ -1161,8 +1188,8 @@
       let index = 0;
       Object.entries(currentTokensData).forEach(([id, t]) => {
         if (t.locked) {
-          const x = 150;
-          const y = 150 + index * 80;
+          const x = 10;
+          const y = 18 + (index % 7) * 10;
           t.x = x;
           t.y = y;
           updates[`${id}/x`] = x;
@@ -1180,8 +1207,8 @@
       const id = 'npc_' + Date.now();
       const newToken = {
         name: label.trim().slice(0, 8),
-        x: 420,
-        y: 250,
+        x: 50,
+        y: 50,
         color: '#d90429',
         locked: false
       };
@@ -1255,8 +1282,8 @@
         el.style.backgroundColor = t.color;
 
         if (!el.classList.contains('dragging')) {
-          el.style.left = `${t.x}px`;
-          el.style.top = `${t.y}px`;
+          el.style.left = `${t.x}%`;
+          el.style.top = `${t.y}%`;
         }
       });
     }
@@ -1270,10 +1297,13 @@
 
         const onMove = (moveEvent) => {
           const rect = mapContainer.getBoundingClientRect();
-          const x = Math.round((moveEvent.clientX - rect.left) / scale);
-          const y = Math.round((moveEvent.clientY - rect.top) / scale);
-          el.style.left = `${x}px`;
-          el.style.top = `${y}px`;
+          const rawX = ((moveEvent.clientX - rect.left) / rect.width) * 100;
+          const rawY = ((moveEvent.clientY - rect.top) / rect.height) * 100;
+          const x = Math.round(Math.min(Math.max(rawX, 0), 100) * 100) / 100;
+          const y = Math.round(Math.min(Math.max(rawY, 0), 100) * 100) / 100;
+
+          el.style.left = `${x}%`;
+          el.style.top = `${y}%`;
           if (currentTokensData[id]) {
             currentTokensData[id].x = x;
             currentTokensData[id].y = y;
@@ -1362,8 +1392,8 @@
       const id = 'p_' + Date.now();
       const newPlayer = {
         name: `Player ${existingCount + 1}`,
-        x: 150,
-        y: 150 + (existingCount % 6) * 75,
+        x: 10,
+        y: 18 + (existingCount % 7) * 10,
         color: paletteColors[existingCount % paletteColors.length],
         locked: true
       };

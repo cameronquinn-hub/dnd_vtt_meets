@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <title>D&D Battlemap</title>
   <style>
+    :root {
+      --token-size: 46px;
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
     body, html {
       width: 100vw;
@@ -257,16 +261,17 @@
       white-space: nowrap;
     }
 
+    /* --- TOKENS (GRID-SCALED + PORTRAIT SUPPORT) --- */
     .token {
       position: absolute;
-      width: 48px;
-      height: 48px;
+      width: var(--token-size);
+      height: var(--token-size);
       border-radius: 50%;
       display: flex;
       align-items: center;
       justify-content: center;
       font-weight: bold;
-      font-size: 11px;
+      font-size: clamp(9px, calc(var(--token-size) * 0.23), 14px);
       line-height: 1.1;
       color: #fff;
       border: 3px solid #fff;
@@ -276,9 +281,30 @@
       text-align: center;
       touch-action: none;
       z-index: 10;
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
     }
     .token:active { cursor: grabbing; z-index: 50; }
     .token.locked { border-color: #ffd166; }
+
+    .token.has-image .token-label,
+    .token.small-token .token-label {
+      position: absolute;
+      bottom: calc(100% + 4px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 15, 22, 0.9);
+      color: #fff;
+      padding: 2px 6px;
+      border-radius: 10px;
+      font-size: 10px;
+      font-weight: 600;
+      white-space: nowrap;
+      pointer-events: none;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+    }
 
     .delete-btn {
       position: absolute;
@@ -536,7 +562,7 @@
       border: 1px solid rgba(255, 255, 255, 0.2);
       border-radius: 10px;
       padding: 12px;
-      width: 310px;
+      width: 340px;
       max-height: 70vh;
       overflow-y: auto;
       color: #fff;
@@ -566,6 +592,7 @@
       padding: 4px 6px;
       font-size: 13px;
       user-select: text;
+      min-width: 80px;
     }
     .party-row input[type="color"] {
       width: 28px;
@@ -574,6 +601,28 @@
       background: none;
       cursor: pointer;
       padding: 0;
+      flex-shrink: 0;
+    }
+    .party-img-btn {
+      background: #3a86ff;
+      color: #fff;
+      border: none;
+      padding: 4px 7px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .party-clear-img-btn {
+      background: #495057;
+      color: #fff;
+      border: none;
+      padding: 4px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 11px;
+      flex-shrink: 0;
     }
     .party-remove-btn {
       background: #d90429;
@@ -584,6 +633,7 @@
       border-radius: 4px;
       cursor: pointer;
       font-weight: bold;
+      flex-shrink: 0;
     }
   </style>
 </head>
@@ -596,7 +646,7 @@
       <option value="hawkhaven.jpg">Hawkhaven</option>
       <option value="wildenreach.jpg">Wildenreach</option>
       <option value="thule.jpg">Thule</option>
-      <option value="vaskyria.png">Vaskyria</option>
+      <option value="vaskyria.jpg">Vaskyria</option>
       <option value="__custom__" disabled hidden>Uploaded Custom Map</option>
     </select>
 
@@ -1046,19 +1096,35 @@
       });
     }
 
-    // --- GRID MODE & SIZE SLIDER ---
+    // --- GRID MODE, SIZE SLIDER & TOKEN AUTO-SCALING ---
     const gridModes = ['hex', 'square', 'off'];
     const gridLabels = { hex: 'Grid: Hex', square: 'Grid: Square', off: 'Grid: Off' };
     let currentGridMode = 'hex';
 
     function applyGridSize(size) {
       const num = Number(size) || 90;
+      let tokenSize = 46;
+
       if (currentGridMode === 'hex') {
         gridOverlay.style.backgroundSize = `${num}px ${(num * 0.57735).toFixed(2)}px`;
+        tokenSize = Math.round(num * 0.52);
       } else if (currentGridMode === 'square') {
         gridOverlay.style.backgroundSize = `${num}px ${num}px`;
+        tokenSize = Math.round(num * 0.85);
+      } else {
+        tokenSize = Math.round(num * 0.52);
       }
+
+      tokenSize = Math.max(18, Math.min(tokenSize, 96));
+      document.documentElement.style.setProperty('--token-size', `${tokenSize}px`);
+
+      const isSmall = tokenSize < 40;
+      document.querySelectorAll('.token').forEach((el) => {
+        el.classList.toggle('small-token', isSmall);
+      });
     }
+
+    applyGridSize(gridSizeSlider.value);
 
     if (gridRef) {
       onValue(gridRef, (snapshot) => {
@@ -1246,6 +1312,9 @@
         if (!tokensData[el.dataset.id]) el.remove();
       });
 
+      const currentTokenSize = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--token-size')) || 46;
+      const isSmall = currentTokenSize < 40;
+
       Object.entries(tokensData).forEach(([id, t]) => {
         const isLocked = Boolean(t.locked);
         let el = document.querySelector(`.token[data-id="${id}"]`);
@@ -1280,6 +1349,16 @@
 
         el.querySelector('.token-label').textContent = t.name;
         el.style.backgroundColor = t.color;
+
+        if (t.image) {
+          el.style.backgroundImage = `url('${t.image}')`;
+          el.classList.add('has-image');
+        } else {
+          el.style.backgroundImage = 'none';
+          el.classList.remove('has-image');
+        }
+
+        el.classList.toggle('small-token', isSmall);
 
         if (!el.classList.contains('dragging')) {
           el.style.left = `${t.x}%`;
@@ -1323,7 +1402,7 @@
       });
     }
 
-    // --- PARTY CONFIGURATION (Rename / Recolor / Add / Remove Players) ---
+    // --- PARTY CONFIGURATION (Rename / Recolor / Upload Portrait / Add / Remove Players) ---
     partyConfigBtn.addEventListener('click', () => {
       partyConfigModal.classList.toggle('open');
       if (partyConfigModal.classList.contains('open')) renderPartyConfig();
@@ -1368,6 +1447,45 @@
           if (db) update(ref(db, `tokens/${id}`), { name: newName });
         });
 
+        const imgInput = document.createElement('input');
+        imgInput.type = 'file';
+        imgInput.accept = 'image/*';
+        imgInput.style.display = 'none';
+        imgInput.addEventListener('change', (e) => {
+          const file = e.target.files[0];
+          if (!file || !file.type.startsWith('image/')) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = () => {
+              const SIZE = 128;
+              const canvas = document.createElement('canvas');
+              canvas.width = SIZE;
+              canvas.height = SIZE;
+              const ctx = canvas.getContext('2d');
+              const minSide = Math.min(img.width, img.height);
+              const sx = (img.width - minSide) / 2;
+              const sy = (img.height - minSide) / 2;
+              ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, SIZE, SIZE);
+              const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+
+              if (currentTokensData[id]) currentTokensData[id].image = dataUrl;
+              renderTokens(currentTokensData);
+              renderPartyConfig();
+              if (db) update(ref(db, `tokens/${id}`), { image: dataUrl });
+            };
+            img.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+
+        const imgBtn = document.createElement('button');
+        imgBtn.type = 'button';
+        imgBtn.className = 'party-img-btn';
+        imgBtn.textContent = t.image ? 'Swap' : 'Img';
+        imgBtn.title = 'Upload character portrait';
+        imgBtn.addEventListener('click', () => imgInput.click());
+
         const removeBtn = document.createElement('button');
         removeBtn.className = 'party-remove-btn';
         removeBtn.title = 'Remove player';
@@ -1382,6 +1500,24 @@
 
         row.appendChild(colorInput);
         row.appendChild(nameInput);
+        row.appendChild(imgInput);
+        row.appendChild(imgBtn);
+
+        if (t.image) {
+          const clearImgBtn = document.createElement('button');
+          clearImgBtn.type = 'button';
+          clearImgBtn.className = 'party-clear-img-btn';
+          clearImgBtn.textContent = '↺';
+          clearImgBtn.title = 'Remove portrait';
+          clearImgBtn.addEventListener('click', () => {
+            delete currentTokensData[id].image;
+            renderTokens(currentTokensData);
+            renderPartyConfig();
+            if (db) update(ref(db, `tokens/${id}`), { image: null });
+          });
+          row.appendChild(clearImgBtn);
+        }
+
         row.appendChild(removeBtn);
         partyListEl.appendChild(row);
       });
